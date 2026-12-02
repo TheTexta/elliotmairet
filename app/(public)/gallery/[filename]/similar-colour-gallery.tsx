@@ -161,7 +161,7 @@ export function SimilarColourGallery({
               opacity: 1,
               scale: selectedHex ? (selectedHex === hex ? 1 : 0.25) : 0.5,
             }}
-            className="block cursor-pointer border-0 p-0 transition-transform duration-300 ease-out motion-reduce:transition-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#050505]"
+            className="block cursor-pointer border-0 p-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#050505]"
             initial={{ opacity: 0, scale: 0 }}
             key={`${hex}-${index}`}
             onClick={() => onSelect(hex)}

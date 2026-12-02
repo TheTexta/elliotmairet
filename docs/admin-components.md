@@ -18,8 +18,8 @@ and `lib/utils.ts` re-exports `cn`. Check `package.json` before future maintenan
 - Compact header navigation deliberately uses 24px targets around 12px text.
   Header-scoped CSS overrides action sizing/cursor only; do not shrink shared
   fields or primary actions.
-- Admin chrome is black/white: inversion on hover/active, dashed disabled borders
-  and text/icons for semantic feedback, not grey opacity/coloured panels.
+- Admin chrome is black/white: a 4px inset border on hover, black fill for the
+  current navigation item, dashed disabled borders and text/icons for semantic feedback.
   Photographs and palette swatches retain colour; dialog overlays are opaque white.
 - `components.json` targets `app/(admin)/admin/admin.css`. Token values live only
   within `.admin-ui`, including portaled AlertDialog content/overlay.

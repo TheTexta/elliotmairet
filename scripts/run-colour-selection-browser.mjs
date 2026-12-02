@@ -40,6 +40,10 @@ try {
       assert.ok(results.passed > 0, "Mounted suite must run assertions");
       console.log(`${reducedMotion}: ${results.passed} mounted assertions passed`);
 
+      const swatch = page.getByRole("navigation", { name: "Photograph colour palette" }).getByRole("button").first();
+      assert.equal(await swatch.evaluate(button => getComputedStyle(button).transitionDuration), "0s",
+        "Motion owns the swatch animation; a CSS transform transition can replay it in Safari");
+
       await page.evaluate(() => window.colourFixture.preview("error"));
       await page.locator("#root nav button").first().focus();
       await page.keyboard.press("Tab");

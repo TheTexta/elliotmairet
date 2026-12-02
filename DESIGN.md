@@ -61,18 +61,12 @@ components:
     typography: "{typography.button}"
     rounded: "{rounded.none}"
     padding: "0.5rem 1rem"
-  button-primary-hover:
-    backgroundColor: "{colors.paper}"
-    textColor: "{colors.ink}"
   button-outline:
     backgroundColor: "{colors.paper}"
     textColor: "{colors.ink}"
     typography: "{typography.button}"
     rounded: "{rounded.none}"
     padding: "0.5rem 1rem"
-  button-outline-hover:
-    backgroundColor: "{colors.ink}"
-    textColor: "{colors.paper}"
   button-ghost:
     textColor: "{colors.ink}"
     typography: "{typography.button}"
@@ -161,7 +155,7 @@ The hierarchy is task-driven, not a synthetic modular scale. Source: `page-headi
 
 Admin surfaces have no shadows or grey tonal panels. Thin black rules, whitespace and black/white inversion establish separation. Confirmation dialogs use an **opaque white** viewport overlay, not a translucent scrim, with a black-bordered content panel above it (stack level 50). Keyboard outlines remain distinct from structural borders.
 
-Motion is functional: buttons use the installed Tailwind colour-transition default (150ms, `cubic-bezier(0.4, 0, 0.2, 1)`); busy upload icons spin and stop under reduced motion. No ornamental admin motion is established. The public gallery's existing 300ms image motion is unrelated and must remain unchanged.
+Motion is functional: button state changes are immediate; busy upload icons spin and stop under reduced motion. No ornamental admin motion is established. The public gallery's existing 300ms image motion is unrelated and must remain unchanged.
 
 ## Shapes
 
@@ -170,13 +164,13 @@ Controls and panels have square corners. Inputs, outlined buttons, alerts and co
 ## Components
 
 ### Actions
-`components/ui/button.tsx`: primary black fill reverses to white on hover; outline, secondary and destructive variants use a white surface and invert to black. Ghost actions invert without a resting visible border. Link actions are underlined and remove the underline on hover. Shared form actions retain square shape, wrapping labels, (44px) minimum height/width and outlined keyboard focus; icon-only controls are (44px) square. Only header navigation compacts its button to (24px) minimum height and no minimum width. Disabled buttons retain a dashed black border and explicit unavailable state.
+`components/ui/button.tsx`: primary actions have black fill, while outline, secondary and destructive actions use a white surface. Ghost actions have no resting visible border. Hover adds a crisp (4px) inside border in the text colour without changing the fill or dimensions. Link actions are underlined and remove the underline on hover. Shared form actions retain square shape, wrapping labels, (44px) minimum height/width and outlined keyboard focus; icon-only controls are (44px) square. Only header navigation compacts its button to (24px) minimum height and no minimum width. Disabled buttons retain a dashed black border and explicit unavailable state.
 
 ### Fields
 `components/ui/{input,textarea,native-select,label}.tsx` and `photos/form-controls.tsx`: visible labels, white fields, black borders, control-size text, (44px) minimum control height. Textareas resize vertically with a (6rem) minimum height. Native selects are block-level, full-width pointer targets with a non-intercepting chevron and disabled not-allowed cursor; the gallery filter uses an explicit label/control association. Preserve native pointer and keyboard selection. Read-only automatic alt text stays legible; disabled inputs have dashed borders. Do not substitute placeholder-only labels.
 
 ### Header and page heading
-`admin-header.tsx`, `admin-workspace.tsx`, `page-heading.tsx`: brand, section location, Photos / Site content / Sign out remain predictable. Header labels retain (12px) text with (16px) line height and compact targets, distinct from full-size form controls. Current navigation and hover invert; enabled Sign out uses a pointer cursor, while its disabled state uses not-allowed. Upload locks retain clear disabled treatment. Page headings and back links sit beneath this single header rather than introducing another navigation bar. Admin route links explicitly disable prefetching.
+`admin-header.tsx`, `admin-workspace.tsx`, `page-heading.tsx`: brand, section location, Photos / Site content / Sign out remain predictable. Header labels retain (12px) text with (16px) line height and compact targets, distinct from full-size form controls. The current page has black fill and white text. Hover adds the (4px) inside border; enabled Sign out uses a pointer cursor, while its disabled state uses not-allowed. Upload locks retain clear disabled treatment. Page headings and back links sit beneath this single header rather than introducing another navigation bar. Admin route links explicitly disable prefetching.
 
 ### Photograph archive and editor
 `photos/{photograph-archive,photograph-thumbnail,photograph-edit-form}.tsx` and `photos/archive-state.ts`: thumbnail-only natural-ratio contact sheet, ordered newest-first across compact justified rows with even gutters; a dedicated editor shows the uncropped photograph beside its text. File details and removal live in disclosures rather than competing with title/description. The declared-ratio slot owns the exact footprint; images are absolutely positioned with `object-contain` so transformed-image rounding cannot accumulate into page-height shifts. A missing preview has an identifiable, scrollable text fallback contained within the same footprint so long filenames cannot enlarge a row. Responsive image sizes account for each photograph's proportional maximum row width. Empty/filter states have textual guidance and a clear next action.

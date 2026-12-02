@@ -116,3 +116,19 @@ Reruns verify delivery copies and preserve original bytes/existing metadata whil
 adding source-checksum/delivery-pointer metadata. Cleanup and publication
 reservations cover both objects. See `test:images` for source/configuration tests;
 offline fixtures are not live Worker or upload acceptance.
+
+### Repair a preview timeout
+
+If a resized image repeatedly times out despite its original being within the
+input limits, target the exact catalogue `storage_path` instead of running a
+backfill. Dry-run first:
+
+```bash
+npm run storage:prepare:images -- --force-path '20260417-IMG_0236.jpg'
+```
+
+Add `--copy` only with approval for that specific path. The repair generates the
+same bounded WebP, requires it to be smaller than an in-limits original, and
+verifies its checksum before pointing the original at it. After publishing,
+verify that the previously failing thumbnail and detail sizes return decodable
+images and that the original still matches its pre-repair checksum.

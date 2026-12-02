@@ -65,6 +65,7 @@ Builds, operational scripts and live acceptance are not offline checks.
 
 - [Gallery, colour layout, image delivery and metadata](docs/public-gallery.md)
 - [Storage, publication, cleanup and delivery cutover](docs/photograph-storage.md)
+  (including [repairing a timed-out preview](docs/photograph-storage.md#repair-a-preview-timeout))
 - [Admin workflow and release records](docs/admin-usability-plan.md#current-workflow)
 - [Text generation, budgets and recovery](docs/photograph-text-generation.md)
 - [Palette model](docs/palette-extraction.md) and [guarded backfill](docs/mmcq-backfill.md)

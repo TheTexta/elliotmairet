@@ -16,8 +16,10 @@ export function imageDeliverySourceKey(originalKey: string) {
   return `__image-sources/${createHash("sha256").update(originalKey).digest("hex")}.webp`;
 }
 
-export async function createImageDeliverySource(buffer: Buffer, width: number, height: number) {
-  if (!needsImageDeliverySource(width, height, buffer.length)) return undefined;
+export async function createImageDeliverySource(
+  buffer: Buffer, width: number, height: number, { force = false }: { force?: boolean } = {},
+) {
+  if (!force && !needsImageDeliverySource(width, height, buffer.length)) return undefined;
   // Upload validation runs before this helper. Backfills use verified catalogue originals.
   const bytes = await sharp(buffer, { limitInputPixels: false })
     .rotate()

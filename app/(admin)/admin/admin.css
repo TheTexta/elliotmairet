@@ -58,6 +58,18 @@
   cursor: not-allowed;
 }
 
+@media (hover: hover) {
+  .admin-ui .admin-button:hover:not(:disabled, [aria-disabled="true"], [data-variant="link"]) {
+    /* The existing 1px border counts toward the 4px inset stroke. */
+    border-color: currentColor;
+    box-shadow: inset 0 0 0 3px currentColor;
+  }
+
+  .admin-ui .admin-nav-link:hover:not([aria-disabled="true"]) {
+    box-shadow: inset 0 0 0 4px currentColor;
+  }
+}
+
 @layer components {
   .admin-header {
     position: sticky;
@@ -113,8 +125,7 @@
     white-space: nowrap;
   }
 
-  .admin-nav-link[aria-current],
-  .admin-nav-link:hover:not([aria-disabled="true"]) {
+  .admin-nav-link[aria-current="page"] {
     background: #000;
     color: #fff;
   }
