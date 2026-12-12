@@ -27,6 +27,18 @@ try {
     await page.goto(origin, { waitUntil: "networkidle" });
     const hero = page.locator("main button img");
     const wrapper = page.locator("[data-gallery-page]");
+    const header = page.getByRole("link", { name: "Elliot Mairet", exact: true });
+    const position = await header.boundingBox();
+    async function checkHeader() {
+      assert.deepEqual(await header.boundingBox(), position, "name stays fixed");
+      // Native view-transition snapshots temporarily own hit testing.
+      await page.waitForFunction(() => !document.documentElement.matches(":active-view-transition"));
+      assert.ok(await header.evaluate(link => {
+        const rect = link.getBoundingClientRect();
+        return link.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) &&
+          document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2) === link;
+      }), "name remains visible and clickable");
+    }
     for (const from of ["archive", "similar photos"]) {
       gate = Promise.withResolvers();
       requests.length = 0;
@@ -43,6 +55,7 @@ try {
       await hero.waitFor({ state: "attached" });
       assert.equal(await hero.evaluate(image => image.complete), false);
       assert.equal(await wrapper.evaluate(el => getComputedStyle(el).opacity), "0");
+      await checkHeader();
       gate.resolve();
       await page.waitForFunction(() => document.querySelector("[data-gallery-page]")
         .getAnimations().some(animation => animation.effect.getTiming().duration === 300));
@@ -50,11 +63,15 @@ try {
         "one responsive request serves both the preload and the page");
       assert.equal(await hero.evaluate(image => image.getAnimations().length), 0,
         "the image must not fade a second time inside the page");
+      await checkHeader();
       await wrapper.evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)));
       assert.equal(await wrapper.evaluate(el => getComputedStyle(el).opacity), "1");
       assert.equal(await page.evaluate(() => scrollY), 0);
       console.log(`${width}px: ${from} → photo passed`);
     }
+    await header.click();
+    await page.waitForURL(origin + "/");
+    await checkHeader();
     await page.close();
   }
 } finally {

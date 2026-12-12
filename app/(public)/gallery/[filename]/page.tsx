@@ -22,7 +22,6 @@ import {
 import { ContentFrame } from "../content-frame";
 import { FadingImage } from "../fading-image";
 import { heroImageProps } from "../image-sizes";
-import { IndexNavigation } from "../index-navigation";
 import { ScrollToTop } from "../scroll-to-top";
 import { PhotographColourSelection } from "./photograph-colour-selection";
 
@@ -134,7 +133,6 @@ export default async function PhotographPage({
           routeKey={photograph.filename}
           transitionTypes={["gallery-to-photo", "photo-to-photo"]}
         />
-        <IndexNavigation fromPhoto />
         <ContentFrame>
           <PhotographColourSelection
             key={photograph.id}

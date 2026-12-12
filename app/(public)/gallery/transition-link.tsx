@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { ComponentProps } from "react";
 
-import { beginPhotoExit, type PhotoSource } from "./photo-transition";
+import { beginPhotoExit, cancelPhotoExit, type PhotoSource } from "./photo-transition";
 
 type TransitionLinkProps = Omit<
   ComponentProps<typeof Link>,
@@ -64,6 +64,7 @@ export function TransitionLink({
         if (!event.defaultPrevented) prefetchDestination();
       }}
       onNavigate={(event) => {
+        if (transitionType === "photo-to-gallery") cancelPhotoExit();
         const href = props.href;
         if (photo && typeof href === "string") {
           const started = beginPhotoExit(photo, () => {

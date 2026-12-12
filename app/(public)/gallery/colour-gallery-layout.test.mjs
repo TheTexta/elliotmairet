@@ -122,7 +122,7 @@ test("public navigation, content frame and mobile footer consume the shared gall
   assert.match(spacingCss, /@media \(width >= 40rem\)\s*\{\s*\.page\s*\{\s*--gallery-frame-inset:\s*calc\(100vw \/ 6\)/);
   const gallerySource = readFileSync(new URL("./gallery-view.tsx", import.meta.url), "utf8");
   assert.ok(gallerySource.includes("pt-[calc(2*var(--gallery-gap)+1cap)] sm:pt-4"));
-  const { createElement, Fragment } = require("react");
+  const { createElement } = require("react");
   const link = ({ children, className, href }) => createElement("a", { className, href }, children);
   function loadComponent(path, mocks = {}) {
     const source = ts.transpileModule(readFileSync(new URL(path, import.meta.url), "utf8"), {
@@ -134,8 +134,11 @@ test("public navigation, content frame and mobile footer consume the shared gall
     } });
     return exports;
   }
+  let segment;
   const { IndexNavigation } = loadComponent("./index-navigation.tsx", {
     "next/link": { __esModule: true, default: link },
+    "next/navigation": { useSelectedLayoutSegment: () => segment },
+    "./photo-transition": { cancelPhotoExit() {} },
     "./transition-link": { TransitionLink: link },
   });
   const { ContentFrame } = loadComponent("./content-frame.tsx");
@@ -146,15 +149,13 @@ test("public navigation, content frame and mobile footer consume the shared gall
       "@/lib/photographs/masonry-geometry": { masonryGap: gap },
       "@/lib/photographs/storage": { photographImageOrigin: () => "https://images.example.test" },
       "@/lib/site-content/queries": { getFooterText: async () => "Archive description" },
+      "./gallery/index-navigation": { IndexNavigation },
       "./image-preconnect": { ImagePreconnect: () => null },
       "./preview-navigation-bridge": { PreviewNavigationBridge: () => null },
       "./layout.module.css": { __esModule: true, default: { page: "public-page" } },
     });
-    for (const fromPhoto of [false, true]) {
-      const page = await PublicLayout({ children: createElement(Fragment, null,
-        createElement(IndexNavigation, { fromPhoto }),
-        createElement(ContentFrame, null, "photographs"),
-      ) });
+    for (segment of [null, "gallery"]) {
+      const page = await PublicLayout({ children: createElement(ContentFrame, null, "photographs") });
       assert.equal(page.props.style["--gallery-gap-ratio"], gap);
       const html = renderToStaticMarkup(page);
       assert.ok(html.includes('class="public-page"'));
@@ -162,7 +163,8 @@ test("public navigation, content frame and mobile footer consume the shared gall
       assert.ok(html.includes("[text-box:trim-both_cap_alphabetic]"));
       assert.ok(html.includes("px-[var(--gallery-frame-inset)]"));
       assert.ok(!html.includes("right-4"));
-      const footer = page.props.children.find(child => child.type === "footer");
+      const content = page.props.children.find(child => child.props["data-gallery-page"] === "");
+      const footer = content.props.children.find(child => child.type === "footer");
       const footerClasses = footer.props.className.split(" ");
       for (const spacing of ["gap", "px", "py"]) {
         assert.ok(footerClasses.includes(`${spacing}-[var(--gallery-gap)]`));

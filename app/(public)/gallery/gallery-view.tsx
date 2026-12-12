@@ -5,7 +5,6 @@ import { getSiteContent } from "@/lib/site-content/queries";
 import { photographImageAlt, serializeJsonLd, websiteJsonLd } from "@/lib/seo";
 
 import { ContentFrame } from "./content-frame";
-import { IndexNavigation } from "./index-navigation";
 import { ColourPhotoGallery } from "./colour-photo-gallery";
 import { ScrollToTop } from "./scroll-to-top";
 
@@ -31,8 +30,6 @@ export async function GalleryView() {
       />
       <main className="min-h-svh bg-white">
         <ScrollToTop routeKey="gallery" transitionTypes="photo-to-gallery" />
-        <IndexNavigation />
-
         <ContentFrame>
           <div data-nosnippet="" className="pt-[calc(2*var(--gallery-gap)+1cap)] sm:pt-4">
             <ColourPhotoGallery

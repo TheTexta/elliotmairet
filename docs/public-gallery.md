@@ -115,9 +115,11 @@ visitors bypass the fade; photographs remain visible without JavaScript.
 Links prefetch on hover, keyboard focus or touch, not automatically for every
 visible photograph route.
 
+The shared layout keeps the fixed name link visible and usable outside the
+fading content, including while the full photograph loads and on return.
 On archive and similar-photo links, activation preloads the same responsive
 source as the detail page and starts a 100ms fade to white. The page stays
-white until the displayed image decodes, then fades in as a unit over 300ms.
+white below the name until the displayed image decodes, then fades in over 300ms.
 The image skips its separate load fade during this transition. A failed image
 still reveals the page so navigation remains available. Reduced motion bypasses
 both fades. The return to the archive uses the route view transition.

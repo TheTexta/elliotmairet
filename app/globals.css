@@ -53,6 +53,21 @@ html::-webkit-scrollbar {
   }
 }
 
+/* Keep the fixed name above both page snapshots, including the return fade. */
+::view-transition-group(gallery-header) {
+  z-index: 20;
+  animation: none;
+}
+
+::view-transition-old(gallery-header) {
+  display: none;
+}
+
+::view-transition-new(gallery-header) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
 ::view-transition-old(.photo-view-fade-out) {
   animation: photo-view-fade-out 100ms linear both;
 }
