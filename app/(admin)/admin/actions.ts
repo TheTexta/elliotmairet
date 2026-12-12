@@ -13,7 +13,7 @@ import {
   deletePublishedObject,
   deleteR2ObjectForCleanup,
 } from "@/lib/r2/server";
-import { requireAdmin } from "@/lib/supabase/admin";
+import { getAdminSession, requireAdmin } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -83,9 +83,10 @@ export async function loginAction(
     return { error: "The email or password is incorrect." };
   }
 
-  const { data: isAdmin, error: authorizationError } = await supabase.rpc("is_admin");
-
-  if (authorizationError || !isAdmin) {
+  let authorized = false;
+  try { authorized = Boolean(await getAdminSession()); }
+  catch { /* Verification failure never grants access. */ }
+  if (!authorized) {
     await supabase.auth.signOut();
     return { error: "This account does not have administrator access." };
   }

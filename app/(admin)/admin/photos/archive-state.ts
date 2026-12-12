@@ -16,7 +16,7 @@ export function archiveState(params: Pick<URLSearchParams, "get">): ArchiveState
   const filter = params.get("filter");
   return {
     query: (params.get("q") ?? "").slice(0, 200),
-    filter: filter === "missing" || filter === "hidden" ? filter : "all",
+    filter: filter === "missing" || filter === "hidden" || filter === "undated" ? filter : "all",
   };
 }
 

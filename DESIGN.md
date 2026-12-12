@@ -6,40 +6,40 @@ colors:
   paper: "#fff"
 typography:
   page-title:
-    fontFamily: Montserrat
-    fontSize: "1.5rem"
-    fontWeight: 500
-    lineHeight: "2rem"
-    letterSpacing: "-0.025em"
+    fontFamily: Red Hat Display
+    fontSize: "1.75rem"
+    fontWeight: 550
+    lineHeight: "1.08"
+    letterSpacing: "-0.035em"
   page-title-wide:
-    fontFamily: Montserrat
-    fontSize: "1.875rem"
-    fontWeight: 500
-    lineHeight: "2.25rem"
-    letterSpacing: "-0.025em"
+    fontFamily: Red Hat Display
+    fontSize: "3.75rem"
+    fontWeight: 550
+    lineHeight: "1.08"
+    letterSpacing: "-0.035em"
   body:
-    fontFamily: Montserrat
+    fontFamily: Red Hat Text
     fontSize: "0.875rem"
     fontWeight: 400
     lineHeight: "1.25rem"
   label:
-    fontFamily: Montserrat
+    fontFamily: Red Hat Text
     fontSize: "0.75rem"
     fontWeight: 500
     lineHeight: "1.5"
   control:
-    fontFamily: Montserrat
+    fontFamily: Red Hat Text
     fontSize: "1rem"
     fontWeight: 400
     lineHeight: "1.5rem"
   button:
-    fontFamily: Montserrat
+    fontFamily: Red Hat Text
     fontSize: "0.75rem"
     fontWeight: 500
     lineHeight: "1rem"
   navigation:
-    fontFamily: Montserrat
-    fontSize: "0.75rem"
+    fontFamily: Red Hat Text
+    fontSize: "0.875rem"
     fontWeight: 600
     lineHeight: "1rem"
     letterSpacing: "0.04em"
@@ -108,7 +108,7 @@ components:
 
 **Creative North Star: "Photographs first, restrained editorial admin"**
 
-This system describes `/admin` only: a compact photographic workspace with white canvas, black ink, readable Montserrat and precise rules. The editorial header takes restrained cues from dextery.dev without importing oversized homepage whitespace or reducing task labels to decorative microtype.
+This system describes `/admin` only: a photographic workspace using the shared portfolio CMS language, local Red Hat fonts, square controls and precise rules. System / Light / Dark appearance changes admin chrome only. The public Montserrat gallery remains unchanged.
 
 Photographs lead; controls support finding and editing them. The public gallery's existing identity, layout and image motion are preserved outside this scope. These are admin-scoped decisions, not global portfolio defaults.
 
@@ -116,7 +116,28 @@ Photographs lead; controls support finding and editing them. The public gallery'
 - Black/white chrome; photographs and extracted palettes keep their colour.
 - Square controls, thin rules and outlined keyboard focus.
 - Natural-ratio thumbnails, separate editing and upload workspaces.
-- One persistent header and readable, explicit form states.
+- One persistent shared Workspace header and readable, explicit form states.
+
+### Shared CMS integration — 2026-12-12
+
+`lib/shared-cms/workspace.css` owns shared typography, masthead/navigation, actions,
+feedback and appearance. Its CSS font-face aliases **CMS Text** and **CMS Display**
+refer to the vendored Red Hat Text and Red Hat Display assets respectively.
+`admin.css` bridges local shadcn tokens to its canvas/ink
+variables, including portalled confirmations. Shared danger feedback is adapted
+to monochrome; disabled actions retain legible text with dashed borders.
+The shared theme's neutral hover surfaces are intentional. Older black/white-only
+and compact-24px-header measurements below are superseded for shared controls.
+Header navigation now exposes Photos / Upload / Site content / Advanced tools
+with 44px minimum targets. Page titles use the shared Red Hat Display scale;
+labels/fields remain task-sized Red Hat Text.
+
+Contact-sheet selection is opt-in and uses pressed-state buttons with a clear
+selection outline; normal photographs remain edit links. Its preparation toolbar
+and selected-file review stay in flow, not floating over photographs. Selection
+exports a real CSV but cannot claim persistence or publication. Missing dates have
+a dedicated filter. Generated review prompts and palette descriptions must reflect
+observed data, never inferred pending work. See [integration](docs/shared-cms.md).
 
 ## Colors
 
@@ -131,7 +152,9 @@ Photographs lead; controls support finding and editing them. The public gallery'
 
 ## Typography
 
-Montserrat is retained through `next/font/google` in `app/layout.tsx`; no new font assets or alternative display family are introduced. Admin resets inherited uppercase to normal case; only brand/navigation and specific status labels are uppercase.
+Admin uses local Red Hat Text and Red Hat Display assets from the vendored CMS.
+Public Montserrat remains in `app/layout.tsx`. Admin resets inherited uppercase
+to normal case; shared actions use their uppercase treatment.
 
 - **Page title:** `page-title`, switching to `page-title-wide` at the small breakpoint. Medium weight and tight tracking establish hierarchy without a hero-scale heading.
 - **Body:** `body` for task copy; longer notices use observed relaxed leading (1.625) or explicit (1.5rem) leading.
@@ -182,7 +205,7 @@ Controls and panels have square corners. Inputs, outlined buttons, alerts and co
 
 ### Do:
 - **Do** keep admin chrome black and white while preserving colour in photographs and palette swatches.
-- **Do** preserve Montserrat, readable control text, square controls and visible keyboard outlines.
+- **Do** use shared Red Hat typography for admin, readable control text, square controls and visible keyboard outlines. Preserve public Montserrat separately.
 - **Do** keep photographs at natural ratio and separate finding, editing and uploading.
 - **Do** preserve the single responsive header and explicit text for empty, busy, unavailable and error states.
 

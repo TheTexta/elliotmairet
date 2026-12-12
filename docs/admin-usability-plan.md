@@ -44,10 +44,16 @@ verification of production state.
   Unknown charges cannot be retried.
 - Photos, editing, upload, tools and Site content share an authenticated layout
   and persistent header. Login shares the visual language, not privileged nav.
-  Montserrat, plain **Elliot Mairet** branding, black/white chrome, thin rules and
-  square controls remain consistent; photographs/swatches retain colour.
-  Header targets are compact 24px; fields/primary actions remain 44px. Sign out
-  uses enabled pointer and busy not-allowed cursors.
+  The shared CMS workspace uses local Red Hat fonts, plain **Elliot Mairet**
+  branding, monochrome Light/Dark/System chrome, thin rules and square controls;
+  photographs/swatches retain colour. Navigation, fields and actions have 44px
+  minimum targets. Sign out retains its busy lock.
+- Explicit contact-sheet selection prepares an actual metadata CSV for all
+  selected search matches, including unloaded previews. It neither imports nor
+  saves changes. Capture-date missing is a URL-backed filter. Generated text
+  remains reviewable and protected manual text is preserved. See the current
+  [shared CMS integration and access boundary](shared-cms.md); dated visual
+  records below describe their historical implementation, not this integration.
 
 With automatic alt enabled or its setting unavailable, **Missing title or
 description** tests editable source text only; manual alt/caption controls stay

@@ -2,10 +2,9 @@
 
 import { ArrowRight } from "lucide-react";
 import { useActionState } from "react";
-import { Button } from "@/components/ui/button";
+import { Action, Notice } from "@/lib/shared-cms/react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 
 import { loginAction, type AdminActionState } from "../actions";
 
@@ -39,16 +38,16 @@ export function LoginForm() {
         />
       </Label>
       {state.error ? (
-        <Alert variant="destructive"><AlertDescription>{state.error}</AlertDescription></Alert>
+        <Notice error>{state.error}</Notice>
       ) : null}
-      <Button
+      <Action tone="primary"
         className="mt-2 justify-between"
         disabled={pending}
         type="submit"
       >
         {pending ? "Signing in…" : "Sign in"}
         <ArrowRight aria-hidden="true" size={15} strokeWidth={1.8} />
-      </Button>
+      </Action>
       </fieldset>
     </form>
   );

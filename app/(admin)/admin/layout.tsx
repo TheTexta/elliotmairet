@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { AdminConfirmBoundary } from "./confirm-provider";
+import "@/lib/shared-cms/workspace.css";
 import "./admin.css";
 
 export const metadata: Metadata = {

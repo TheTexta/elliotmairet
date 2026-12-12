@@ -6,6 +6,7 @@ import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import * as text from "../../../../lib/photographs/text.ts";
 import * as textBatch from "./text-batch.ts";
+import { metadataSheet } from "./metadata-sheet.ts";
 
 const require = createRequire(import.meta.url);
 const primitives = {
@@ -13,6 +14,8 @@ const primitives = {
   "@/components/ui/textarea": { Textarea: "textarea" }, "@/components/ui/label": { Label: "label" },
   "@/components/ui/native-select": { NativeSelect: "select" },
   "@/components/ui/alert": { Alert: "div", AlertTitle: "div", AlertDescription: "div" },
+  "@/lib/shared-cms/react": { Action: "button", Notice: "div", Transfer: "transfer", Workspace: "workspace" },
+  "./metadata-sheet": { metadataSheet },
   "../confirm-provider": { useAdminConfirm: () => async () => true },
   "./unsaved-changes": { useUnsavedChanges() {}, hasUnsavedAdminChanges: () => false },
   "./palette-indicator": { PaletteIndicator: "span" },
@@ -785,16 +788,56 @@ test("shared header uses the same navigation and blocks active-upload links on e
   for (const path of ["/admin/photos", "/admin/content", "/admin/photos/upload", "/admin/photos/tools", "/admin/photos/photo-a/edit"]) {
     pathname = path;
     const tree = AdminHeader({ uploading: true, canLeave: () => false });
-    assert.equal(tree.type, "header");
-    assert.equal(find(tree, node => node.props?.className === "admin-brand").props.children, "Elliot Mairet");
-    for (const link of nodes(tree, node => node.type === "a")) {
+    assert.equal(tree.type, "workspace");
+    assert.equal(tree.props.title, "Elliot Mairet");
+    assert.equal(tree.props.site, null);
+    const navigation = nodes(tree.props.navigation, node => node.type === "a");
+    for (const link of navigation) {
       assert.equal(link.props["aria-disabled"], true); assert.equal(link.props.tabIndex, -1); assert.equal(link.props.prefetch, false);
       let prevented = false; link.props.onNavigate({ preventDefault() { prevented = true; } }); assert.equal(prevented, true);
     }
-    assert.equal(find(tree, node => node.type === "sign-out").props.disabled, true);
-    const current = find(tree, node => node.props?.["aria-current"] === "page");
-    assert.equal(current.props.href, path.startsWith("/admin/content") ? "/admin/content" : "/admin/photos");
+    assert.equal(tree.props.account.props.disabled, true);
+    const current = navigation.find(node => node.props?.["aria-current"] === "page");
+    assert.equal(current.props.href, path.endsWith("/edit") ? "/admin/photos" : path);
   }
+});
+
+test("selection is explicit, selects every matching record and clears on filter changes", () => {
+  const photographs = Array.from({ length: 70 }, (_, i) => ({ ...photo, id: `selection-${i}`, capturedAt: i ? null : "2026-10-31" }));
+  const h = archiveHarness(photographs);
+  let tree = h.render();
+  const button = label => find(tree, node => node.type === "button" && node.props.children === label);
+  assert.equal(nodes(tree, node => node.type === "photo-thumbnail")[0].props.onSelect, undefined);
+  button("Select photographs").props.onClick(); tree = h.render();
+  const first = nodes(tree, node => node.type === "photo-thumbnail")[0];
+  first.props.onSelect(); tree = h.render();
+  assert.equal(nodes(tree, node => node.type === "photo-thumbnail")[0].props.selected, true);
+  assert.ok(find(tree, node => node.props?.role === "status" && node.props.children[0] === 1));
+  find(tree, node => node.type === "button" && node.props.children[0] === "Select all ").props.onClick(); tree = h.render();
+  assert.ok(find(tree, node => node.props?.role === "status" && node.props.children[0] === 70));
+  assert.equal(nodes(tree, node => node.type === "photo-thumbnail").length, 48);
+  named(tree, "archiveFilter").props.onChange({ target: { value: "undated" } }); tree = h.render();
+  assert.equal(h.writes.at(-1), "/admin/photos?filter=undated");
+  assert.ok(find(tree, node => node.props?.role === "status" && node.props.children[0] === 0));
+  assert.equal(nodes(tree, node => node.type === "photo-thumbnail")[0].props.selected, false);
+  assert.equal(find(tree, node => node.type === "button" && node.props.children === "Export metadata review sheet").props.disabled, true);
+});
+
+test("metadata preparation exports selected text/date, escapes CSV and neutralises spreadsheet formulas", () => {
+  const csv = metadataSheet([{ ...photo, title: '=HYPERLINK("https://untrusted.invalid")', description: 'Line one,\n"Line two"', altText: "\t+SUM(1,2)", capturedAt: null }]);
+  assert.ok(csv.startsWith("\uFEFF"));
+  assert.match(csv, /"'=HYPERLINK\(""https:\/\/untrusted.invalid""\)"/);
+  assert.match(csv, /"Line one,\n""Line two"""/);
+  assert.ok(csv.includes(`"'\t+SUM(1,2)"`));
+  assert.match(csv, /Capture date/);
+  assert.doesNotMatch(csv, /uploads\/|sortOrder|published/);
+  assert.equal(photo.title, "Yellow leaves");
+});
+
+test("capture-date preparation filter is URL-backed and leaves dated photographs out", () => {
+  assert.equal(matchesPhotograph(photo, "", "undated"), false);
+  assert.equal(matchesPhotograph({ ...photo, capturedAt: null }, "", "undated"), true);
+  assert.equal(archive.galleryReturnHref("/admin/photos?filter=undated"), "/admin/photos?filter=undated");
 });
 
 test("edit route authenticates first and shows catalogue visibility and palette-aware usage without extra reads", async () => {

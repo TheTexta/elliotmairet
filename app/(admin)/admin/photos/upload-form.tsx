@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, ImageIcon, LoaderCircle, Plus, Upload } from "lucide-react";
+import { ImageIcon, LoaderCircle, Plus, Upload } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
@@ -20,6 +20,7 @@ import { Input } from "@/components/ui/input";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { useAdminConfirm } from "../confirm-provider";
 import { useAdminUploadNavigation } from "../admin-workspace";
+import { Action, Notice, Transfer } from "@/lib/shared-cms/react";
 
 function formatSize(bytes: number) {
   return bytes < 1024 * 1024
@@ -179,19 +180,12 @@ export function UploadForm({ returnHref = "/admin/photos", automaticAlt = false 
             </div>
           ) : null}
 
-          <div aria-atomic="true" className="mt-4 text-sm" role="status">
+          <div className="mt-4 text-sm">
             {busy ? (
-              <div className="flex items-start gap-2">
-                <LoaderCircle aria-hidden="true" className="shrink-0 animate-spin motion-reduce:animate-none" size={15} />
-                <div className="min-w-0 wrap-anywhere">
-                  <p className="font-medium uppercase">Uploading</p>
-                  <p className="mt-1">{uploadStageLabels[state.status]}</p>
-                  <p className="mt-1">Keep this page open until the photograph is uploaded.</p>
-                </div>
-              </div>
+              <Transfer name={selection?.file.name ?? "Photograph"} stage={state.status === "transferring" ? "uploading" : state.status === "publishing" ? "confirming" : "preparing"}
+                detail={`${uploadStageLabels[state.status]} · Keep this page open until publication is confirmed.`} />
             ) : succeeded ? (
-              <div className="flex items-start gap-2">
-                <Check aria-hidden="true" className="shrink-0" size={15} />
+              <Notice>
                 <div className="min-w-0 wrap-anywhere">
                   <p className="font-medium uppercase">Uploaded</p>
                   <p className="mt-1">The photograph is now public.</p>
@@ -199,7 +193,7 @@ export function UploadForm({ returnHref = "/admin/photos", automaticAlt = false 
                     <p className="mt-1">Your photo is uploaded. Text is generated next; use Photo tools to check progress.</p>
                   ) : null}
                 </div>
-              </div>
+              </Notice>
             ) : null}
           </div>
 
@@ -220,10 +214,10 @@ export function UploadForm({ returnHref = "/admin/photos", automaticAlt = false 
             ) : (
               <>
                 {retryPublication ? <Button variant="outline" onClick={reset} type="button">Choose another photo</Button> : null}
-                <Button disabled={busy || readingDate || !selection} type="submit">
+                <Action tone="primary" disabled={busy || readingDate || !selection} type="submit">
                   {busy ? <LoaderCircle aria-hidden="true" className="animate-spin motion-reduce:animate-none" size={14} /> : <Upload aria-hidden="true" size={14} />}
                   {busy ? "Uploading" : retryPublication ? "Retry publication" : state.status === "error" ? "Retry upload" : "Upload photograph"}
-                </Button>
+                </Action>
               </>
             )}
           </div>

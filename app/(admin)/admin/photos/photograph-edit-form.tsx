@@ -16,6 +16,7 @@ import { useUnsavedChanges } from "./unsaved-changes";
 import { createPhotoEditor, discardPhotoEdits, photoEditorDirty, refreshPhotoEditor } from "./photo-editor-state";
 import { DeleteButton } from "./delete-button";
 import { PaletteIndicator } from "./palette-indicator";
+import { Action, Notice } from "@/lib/shared-cms/react";
 
 export function PhotographEditForm({ photograph, automaticAlt = false, returnHref = "/admin/photos" }: { photograph: PhotographWithPalette; automaticAlt?: boolean | null; returnHref?: string }) {
   const confirm = useAdminConfirm();
@@ -59,6 +60,7 @@ export function PhotographEditForm({ photograph, automaticAlt = false, returnHre
   }
 
   return <section aria-label={`Edit photo ${photograph.filename}`} className="min-w-0">
+    {Object.values(editor.sources).includes("ai") ? <div className="mb-5"><Notice>Generated text needs your review. Check visible details, names and places before saving. Your edits are protected from bulk generation.</Notice></div> : null}
     <form action={action} aria-label={`Edit text for ${photograph.filename}`} aria-busy={pending} className="grid min-w-0 gap-5 sm:grid-cols-2">
       {available ? <><input type="hidden" name="textRevision" value={editor.revision} /><input type="hidden" name="manualFields" value={JSON.stringify(editor.manualFields)} /></> : <p className="text-sm sm:col-span-2">Caption editing is not available yet. Title, alt text and capture date can still be edited.</p>}
       <input type="hidden" name="sortOrder" value={photograph.sortOrder ?? ""} />
@@ -115,9 +117,9 @@ export function PhotographEditForm({ photograph, automaticAlt = false, returnHre
           </div>
         </details>
         <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
-          <Button type="submit" disabled={!dirty || stale}>
+           <Action tone="primary" type="submit" disabled={!dirty || stale}>
             <Save aria-hidden="true" size={15} />{pending ? "Saving…" : "Save changes"}
-          </Button>
+           </Action>
           {dirty ? <Button type="button" variant="outline" onClick={discard}>Discard changes</Button> : null}
           {state.error && dirty ? <Alert variant="destructive"><AlertDescription>{state.error}</AlertDescription></Alert> : null}
           <p className="min-w-0 wrap-anywhere text-xs" role="status">

@@ -1,14 +1,16 @@
 import { redirect } from "next/navigation";
 
 import { createClient } from "./server";
+import { projectAccess } from "@/lib/shared-cms/access";
 
 export async function getAdminSession() {
   const supabase = await createClient();
   const {
     data: { user },
+    error: authenticationError,
   } = await supabase.auth.getUser();
 
-  if (!user) {
+  if (authenticationError || !user) {
     return null;
   }
 
@@ -18,7 +20,15 @@ export async function getAdminSession() {
     throw new Error("Unable to verify administrator access.");
   }
 
-  return isAdmin ? { supabase, user } : null;
+  // Elliot's RPCs and RLS still use private.admin_users. Shared grants must not
+  // bypass that boundary before a separately reviewed site migration.
+  const mode = process.env.CMS_ACCESS_MODE;
+  if (mode && mode !== "legacy" && mode !== "shadow") {
+    throw new Error("Elliot shared-access cutover is not enabled.");
+  }
+  const allowed = await projectAccess("elliot", mode, isAdmin === true,
+    () => supabase.rpc("cms_has_access", { p_project: "elliot" }));
+  return allowed ? { supabase, user } : null;
 }
 
 export async function requireAdmin() {
