@@ -21,7 +21,7 @@ import {
 
 import { ContentFrame } from "../content-frame";
 import { FadingImage } from "../fading-image";
-import { heroImageSizes } from "../image-sizes";
+import { heroImageProps } from "../image-sizes";
 import { IndexNavigation } from "../index-navigation";
 import { ScrollToTop } from "../scroll-to-top";
 import { PhotographColourSelection } from "./photograph-colour-selection";
@@ -117,14 +117,8 @@ export default async function PhotographPage({
   return (
     <ViewTransition
       default="none"
-      enter={{
-        "gallery-to-photo": "photo-view-fade-in",
-        "photo-to-photo": "view-fade-in-delayed",
-        default: "none",
-      }}
       exit={{
         "photo-to-gallery": "photo-view-fade-out",
-        "photo-to-photo": "photo-view-fade-out",
         default: "none",
       }}
       key={photograph.filename}
@@ -148,15 +142,10 @@ export default async function PhotographPage({
             palette={palette.map(({ hex }) => hex)}
           >
             <FadingImage
+              {...heroImageProps(imageUrl, photograph.width, photograph.height)}
               alt={imageAlt}
               className="block h-auto max-h-full w-[calc(100vw-32px)] max-w-full object-contain sm:w-[66.667vw]"
-              fetchPriority="high"
-              height={photograph.height}
-              loading="eager"
-              quality={82}
-              sizes={heroImageSizes(photograph.width, photograph.height)}
-              src={imageUrl}
-              width={photograph.width}
+              hero
             />
           </PhotographColourSelection>
         </ContentFrame>

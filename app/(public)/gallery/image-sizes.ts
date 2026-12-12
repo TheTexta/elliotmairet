@@ -6,3 +6,14 @@ export function heroImageSizes(width: number, height: number) {
 
   return `(max-width: 639px) min(calc(100vw - 32px), ${heightLimitedWidth}), min(66.667vw, ${heightLimitedWidth})`;
 }
+
+// The click preload and the detail page must select the same responsive source.
+export function heroImageProps(src: string, width: number, height: number) {
+  return {
+    src, width, height,
+    sizes: heroImageSizes(width, height),
+    quality: 82,
+    loading: "eager",
+    fetchPriority: "high",
+  } as const;
+}

@@ -1,5 +1,3 @@
-import { ViewTransition } from "react";
-
 import { getPhotographsWithPalettes } from "@/lib/photographs/queries";
 import { planColourMasonryLayouts } from "@/lib/photographs/plan-colour-masonry";
 import { photographUrl } from "@/lib/photographs/storage";
@@ -31,18 +29,6 @@ export async function GalleryView() {
         }}
         type="application/ld+json"
       />
-      <ViewTransition
-        default="none"
-        exit={{
-          "gallery-to-photo": "gallery-transition-trigger",
-          default: "none",
-        }}
-      >
-        <span
-          aria-hidden="true"
-          className="pointer-events-none fixed top-0 left-0 size-px bg-white"
-        />
-      </ViewTransition>
       <main className="min-h-svh bg-white">
         <ScrollToTop routeKey="gallery" transitionTypes="photo-to-gallery" />
         <IndexNavigation />

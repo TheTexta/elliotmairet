@@ -1,12 +1,25 @@
 "use client";
 
 import { getImageProps, type ImageProps } from "next/image";
+import type { SyntheticEvent } from "react";
 
 import photographImageLoader from "@/lib/photographs/image-loader";
+import { preparePhotoPage, revealPhotoPage } from "./photo-transition";
+import { hasScrollReset } from "./transition-link";
 
-export function FadingImage(props: ImageProps) {
-  // Keep the generated srcset out of the serialized component payload. Loading
-  // and fading are handled by the native image and the delegated head script.
+function mountHero(image: HTMLImageElement | null) {
+  if (image && (hasScrollReset("gallery-to-photo") || hasScrollReset("photo-to-photo"))) {
+    return preparePhotoPage(image);
+  }
+}
+
+// Owning the load event lets React commit without waiting for the eager image.
+function heroSettled(event: SyntheticEvent<HTMLImageElement>) {
+  void revealPhotoPage(event.currentTarget);
+}
+
+export function FadingImage({ hero, ...props }: ImageProps & { hero?: boolean }) {
+  // Keep the generated srcset out of the serialized component payload.
   const { props: imageProps } = getImageProps({
     ...props,
     loader: photographImageLoader,
@@ -19,6 +32,9 @@ export function FadingImage(props: ImageProps) {
       {...imageProps}
       alt={props.alt}
       data-photograph=""
+      onError={hero ? heroSettled : undefined}
+      onLoad={hero ? heroSettled : undefined}
+      ref={hero ? mountHero : undefined}
       style={props.style}
     />
   );

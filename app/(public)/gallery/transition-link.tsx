@@ -4,11 +4,14 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { ComponentProps } from "react";
 
+import { beginPhotoExit, type PhotoSource } from "./photo-transition";
+
 type TransitionLinkProps = Omit<
   ComponentProps<typeof Link>,
-  "scroll" | "transitionTypes"
+  "onNavigate" | "scroll" | "transitionTypes"
 > & {
   resetScroll?: boolean;
+  photo?: PhotoSource;
   prefetchOnIntent?: boolean;
   transitionType: string;
 };
@@ -28,8 +31,8 @@ export function hasScrollReset(transitionType: string) {
 export function TransitionLink({
   onFocus,
   onMouseEnter,
-  onNavigate,
   onTouchStart,
+  photo,
   prefetch,
   prefetchOnIntent = false,
   resetScroll = false,
@@ -61,8 +64,18 @@ export function TransitionLink({
         if (!event.defaultPrevented) prefetchDestination();
       }}
       onNavigate={(event) => {
-        onNavigate?.(event);
-
+        const href = props.href;
+        if (photo && typeof href === "string") {
+          const started = beginPhotoExit(photo, () => {
+            pendingScrollReset = transitionType;
+            router.push(href, { scroll: false, transitionTypes: [transitionType] });
+          });
+          if (started) {
+            event.preventDefault();
+            prefetchDestination();
+            return;
+          }
+        }
         if (resetScroll) {
           pendingScrollReset = transitionType;
         }

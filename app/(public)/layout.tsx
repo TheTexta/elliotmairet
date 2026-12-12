@@ -20,6 +20,7 @@ export default async function PublicLayout({ children }: LayoutProps<"/">) {
   return (
     <div
       className={styles.page}
+      data-gallery-page=""
       style={{ "--gallery-gap-ratio": masonryGap } as CSSProperties}
     >
       <ImagePreconnect origin={photographImageOrigin()} />
