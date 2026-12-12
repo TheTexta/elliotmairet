@@ -86,8 +86,10 @@ shared controls and Radix confirmation with synthetic data and mocked actions,
 Next adapters and image delivery. At **320/768/1440px**, selected usage, empty
 palette, removal consequences, Cancel/focus return and uncertain-removal feedback
 pass; unsaved text is retained and Cancel dispatches nothing. No external/backend
-requests or browser errors occurred. At **320px/200% root text**, changed content
-and dialog remain contained, but the unchanged header navigation overflows.
+requests or browser errors occurred. At **320px/200% root text**, wrapping the
+navigation reduced the page width from 560px to 320px. In all four cases the
+navigation controls remained visible and keyboard-focusable, the dialog stayed
+within the viewport and no horizontal page scrolling was needed.
 No full accessibility certification, real authentication/persistence, production
 build (it reads Supabase), mutation or deployment is claimed.
 

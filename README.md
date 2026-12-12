@@ -56,6 +56,7 @@ Supabase to prerender routes and can fail if the database/schema is unavailable.
   All archive thumbnails load eagerly and fade in with their hover palettes.
 - Photograph pages are image-only; the footer biography also supplies the homepage
   description. Admin components retain scoped monochrome, square-edged styling.
+  Admin navigation items wrap when enlarged text needs extra room.
 - The photo editor shows catalogue visibility and actual public uses (archive,
   photograph page, sitemap and palette-based colour matching). Removal reviews
   those consequences and tracked file cleanup; it does not introduce draft states,
