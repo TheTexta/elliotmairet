@@ -1,5 +1,12 @@
 # Elliot Mairet
 
+The 2026-12-12 shared CMS integration supersedes earlier admin-specific font,
+light-only and compact-header choices: admin uses local Red Hat typography and
+System / Light / Dark appearance, while public Montserrat and photographic
+identity remain untouched. Explicit selection prepares a metadata CSV without
+adding a collection, draft or bulk-publication model. See
+[the integration and access boundary](docs/shared-cms.md).
+
 <!-- impeccable:product-schema 1 -->
 
 ## Platform

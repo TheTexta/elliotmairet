@@ -10,6 +10,7 @@ import ts from "typescript";
 
 import * as config from "../../../../lib/photographs/config.ts";
 import * as objects from "../../../../lib/r2/objects.ts";
+import * as access from "../../../../lib/shared-cms/access.ts";
 
 // Same transpile/VM seam as the admin tests, but fail closed on every import.
 // No real server clients, environment files, network, or after() work are loaded.
@@ -89,6 +90,7 @@ function harness({ user = { id: "synthetic-admin" }, admin = true } = {}) {
     },
   };
   const auth = load("../../../../lib/supabase/admin.ts", {
+    "@/lib/shared-cms/access": access,
     "./server": { createClient: async () => supabase },
     "next/navigation": { redirect() { assert.fail("Route must return HTTP denial"); } },
   });

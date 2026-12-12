@@ -1,0 +1,262 @@
+// Finite, offline CMS fixture. Actual admin/shared components, CSS, fonts and
+// upload controller; synthetic records, Next adapters and privileged actions.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { mkdir } from "node:fs/promises";
+import { createServer } from "node:http";
+import { createRequire } from "node:module";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import postcss from "postcss";
+import tailwindcss from "@tailwindcss/postcss";
+import ts from "typescript";
+import { chromium } from "playwright";
+
+const root = fileURLToPath(new URL("../", import.meta.url));
+const require = createRequire(import.meta.url);
+const admin = join(root, "app/(admin)/admin");
+const mocks = new Map();
+const modules = new Map();
+const addMock = (name, source) => mocks.set(name, { source, filename: join(root, "fixture.tsx") });
+addMock("next/navigation", `
+const React = require("react");
+const subscribe = callback => { window.addEventListener("fixture-route", callback); return () => window.removeEventListener("fixture-route", callback); };
+exports.usePathname = () => React.useSyncExternalStore(subscribe, () => location.pathname);
+exports.useSearchParams = () => new URLSearchParams(React.useSyncExternalStore(subscribe, () => location.search));
+exports.useRouter = () => ({ refresh() {} });
+exports.unstable_rethrow = () => {};
+`);
+addMock("next/link", `
+const React = require("react");
+exports.default = function Link({ href, prefetch, onNavigate, onClick, children, ...props }) {
+  return <a {...props} href={href} onClick={event => {
+    onClick?.(event);
+    if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.target?.target === "_blank") return;
+    onNavigate?.(event);
+    if (!event.defaultPrevented) { event.preventDefault(); history.pushState(null, "", href); }
+  }}>{children}</a>;
+};
+`);
+addMock("next/image", `
+const React = require("react");
+exports.default = ({ src, priority, ...props }) => <img {...props} src={window.fixtureImage} />;
+`);
+addMock("lucide-react", `
+const React = require("react");
+module.exports = new Proxy({}, { get: (_, name) => name === "__esModule" ? false : function Icon({ size = 16, ...props }) {
+  return <svg {...props} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M5 12l4 4L19 6" /></svg>;
+} });
+`);
+// Import only the real Radix primitives used here, not the whole barrel.
+addMock("radix-ui", `exports.Slot = require("@radix-ui/react-slot"); exports.Label = require("@radix-ui/react-label"); exports.AlertDialog = require("@radix-ui/react-alert-dialog");`);
+addMock("@/lib/photographs/storage", `exports.photographUrl = () => window.fixtureImage;`);
+addMock("@/lib/photographs/upload-date", `exports.detectUploadDate = async () => ({ value: "2026-12-01", source: "metadata" });`);
+addMock(join(admin, "actions.ts"), `
+exports.loginAction = async () => ({ error: "Fixture sign-in denied. No real authentication." });
+exports.signOutAction = async () => { window.fixtureWrites.push("signout"); };
+`);
+addMock(join(admin, "photos/text-actions.ts"), `
+exports.savePhotographTextAction = async () => { window.fixtureWrites.push("save"); return { error: "Fixture save failed. Your edits remain." }; };
+`);
+addMock(join(admin, "photos/photo-page-actions.ts"), `
+exports.removePhotographAndReturnAction = async () => { window.fixtureWrites.push("remove"); throw Error("Fixture uncertain removal"); };
+`);
+const uploadFile = join(root, "lib/photographs/upload.ts");
+addMock("@/lib/photographs/upload", `
+const actual = require(${JSON.stringify(uploadFile)});
+Object.assign(exports, actual);
+exports.createPhotographUpload = onState => actual.createPhotographUpload(onState, async (url, options) => {
+  window.fixtureWrites.push(JSON.parse(options.body || "{}").phase || "transfer");
+  return await new Promise(resolve => { window.fixtureRelease = () => resolve(new Response(JSON.stringify({ error: "Fixture upload denied" }), { status: 503 })); });
+});
+`);
+
+function resolveModule(name, from) {
+  if (mocks.has(name)) return name;
+  const filename = name.startsWith("@/") ? require.resolve(join(root, name.slice(2)))
+    : createRequire(from).resolve(name);
+  // require.resolve does not infer .tsx/.ts when resolving extensionless aliases.
+  return filename;
+}
+function resolveSource(name, from) {
+  try { return resolveModule(name, from); }
+  catch (error) {
+    const base = name.startsWith("@/") ? join(root, name.slice(2)) : name.startsWith(".") ? resolve(dirname(from), name) : null;
+    if (!base) throw error;
+    for (const suffix of [".tsx", ".ts"]) {
+      try { return require.resolve(base + suffix); } catch {}
+    }
+    throw error;
+  }
+}
+function bundle(name, from = join(root, "package.json")) {
+  const id = resolveSource(name, from);
+  if (modules.has(id)) return id;
+  modules.set(id, "");
+  const mock = mocks.get(id);
+  const filename = mock?.filename ?? id;
+  const raw = mock?.source ?? readFileSync(filename, "utf8");
+  let source = !mock && filename.endsWith(".js") ? raw : ts.transpileModule(raw, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
+    fileName: filename,
+  }).outputText;
+  source = source.replace(/\brequire\((["'])([^"']+)\1\)/g, (_match, _quote, dependency) =>
+    `require(${JSON.stringify(bundle(dependency, filename))})`);
+  modules.set(id, source);
+  return id;
+}
+
+const entry = join(root, "cms-fixture-entry.tsx");
+addMock(entry, `
+const React = require("react");
+const { createRoot } = require("react-dom/client");
+const { AdminWorkspace } = require(${JSON.stringify(join(admin, "admin-workspace.tsx"))});
+const { AdminHeader } = require(${JSON.stringify(join(admin, "admin-header.tsx"))});
+const { AdminConfirmBoundary } = require(${JSON.stringify(join(admin, "confirm-provider.tsx"))});
+const { PhotographArchive } = require(${JSON.stringify(join(admin, "photos/photograph-archive.tsx"))});
+const { PhotographEditForm } = require(${JSON.stringify(join(admin, "photos/photograph-edit-form.tsx"))});
+const { UploadForm } = require(${JSON.stringify(join(admin, "photos/upload-form.tsx"))});
+const { LoginForm } = require(${JSON.stringify(join(admin, "login/login-form.tsx"))});
+const { usePathname } = require("next/navigation");
+window.fixtureImage = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="900" height="600"><rect width="900" height="600" fill="#b8aa8e"/><path d="M0 490L350 140 900 600H0" fill="#4b5148"/><circle cx="700" cy="130" r="65" fill="#e1ce92"/></svg>');
+window.fixtureWrites = [];
+const photo = { id: "fictional-0", filename: "Elliot review photograph.jpg", title: "Mountain study", description: "A mountain beneath a pale sky.",
+ altText: "Mountain slopes beneath the sun", capturedAt: "2026-12-01", width: 900, height: 600, storagePath: "uploads/fictional.jpg",
+ captionMode: "description", customCaption: "", textRevision: 1, textMetadataAvailable: true,
+ textSources: { title: "ai", description: "ai", alt_text: "ai" }, palette: [{ rank: 1, hex: "#4b5148" }], sortOrder: 1 };
+const photos = Array.from({ length: 110 }, (_, i) => ({ ...photo, id: "fictional-" + i, filename: "Photograph-" + i + ".jpg", title: i % 3 ? "Study " + i : "", capturedAt: i % 4 ? "2026-11-01" : null, width: i % 3 ? 900 : 600, height: i % 3 ? 600 : 900 }));
+function App() {
+  const path = usePathname();
+  if (path.includes("login")) return <AdminConfirmBoundary><AdminHeader anonymous><main className="admin-page"><h1 className="cms-title">Sign in</h1><div className="max-w-sm"><LoginForm /></div></main></AdminHeader></AdminConfirmBoundary>;
+  return <AdminConfirmBoundary><AdminWorkspace><main className="admin-page">
+    {path.endsWith("/upload") ? <><h1 className="cms-title mb-6">Upload photograph</h1><UploadForm automaticAlt /></>
+      : path.endsWith("/edit") ? <><h1 className="cms-title mb-6">Edit photograph</h1><div className="grid gap-8 lg:grid-cols-2"><img alt="Selected photograph" src={window.fixtureImage} className="w-full" /><PhotographEditForm photograph={photo} automaticAlt /></div></>
+      : <PhotographArchive photographs={photos} automaticAlt />}
+  </main></AdminWorkspace></AdminConfirmBoundary>;
+}
+for (const method of ["pushState", "replaceState"]) { const original = history[method].bind(history); history[method] = (...args) => { original(...args); window.dispatchEvent(new Event("fixture-route")); }; }
+window.addEventListener("popstate", () => window.dispatchEvent(new Event("fixture-route")));
+createRoot(document.getElementById("root")).render(<App />);
+`);
+
+let server, browser;
+const screenshots = process.env.CMS_TEST_SCREENSHOTS;
+try {
+  const entryId = bundle(entry);
+  const code = `const process={env:{NODE_ENV:"development"}}; const modules={${[...modules].map(([id, source]) => `${JSON.stringify(id)}:function(module,exports,require){\n${source}\n}`).join(",")}},cache={};
+  function require(id){if(!modules[id])throw Error("Unbundled module "+id);if(!cache[id]){const module=cache[id]={exports:{}};modules[id](module,module.exports,require);}return cache[id].exports;}require(${JSON.stringify(entryId)});`;
+  const css = (await postcss([tailwindcss({ base: root })]).process(
+    '@import "./app/globals.css";\n@import "./lib/shared-cms/workspace.css";\n@import "./app/(admin)/admin/admin.css";',
+    { from: join(root, "cms-fixture.css") },
+  )).css.replace(/(?:\.\/)?lib\/shared-cms\/fonts\//g, "/");
+  server = createServer((request, response) => {
+    const path = new URL(request.url, "http://fixture.invalid").pathname;
+    if (path === "/fixture.js") { response.setHeader("Content-Type", "text/javascript"); response.end(code); }
+    else if (path === "/fixture.css") { response.setHeader("Content-Type", "text/css"); response.end(css); }
+    else if (["/RedHatText.ttf", "/RedHatDisplay.ttf"].includes(path)) {
+      response.setHeader("Content-Type", "font/ttf"); response.end(readFileSync(join(root, "lib/shared-cms/fonts", path.slice(1))));
+    } else if (path.startsWith("/admin")) {
+      response.setHeader("Content-Type", "text/html");
+      response.setHeader("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src data: blob:; font-src 'self'; connect-src 'none'");
+      response.end('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Offline Elliot CMS fixture</title><link rel="stylesheet" href="/fixture.css"><body style="margin:0"><div id="root"></div><script src="/fixture.js"></script></body></html>');
+    } else { response.writeHead(404); response.end(); }
+  });
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  browser = await chromium.launch({ timeout: 15_000 });
+  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, acceptDownloads: true, serviceWorkers: "block", reducedMotion: "reduce" });
+  const blocked = [], errors = [];
+  await context.route("**/*", route => {
+    const url = new URL(route.request().url());
+    if (url.origin === origin && (url.pathname.startsWith("/admin") || ["/fixture.js", "/fixture.css", "/RedHatText.ttf", "/RedHatDisplay.ttf"].includes(url.pathname))) return route.continue();
+    blocked.push(url.href); return route.abort();
+  });
+  const page = await context.newPage();
+  page.setDefaultTimeout(5000);
+  page.on("pageerror", error => { errors.push(error.message); console.error("Fixture browser:", error.stack); });
+  if (screenshots) await mkdir(screenshots, { recursive: true });
+  for (const width of [320, 768, 1440]) {
+    await page.setViewportSize({ width, height: 1000 });
+    await page.goto(`${origin}/admin/photos`, { waitUntil: "networkidle" });
+    await page.getByRole("heading", { name: "Photos", exact: true }).waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    assert.equal(await page.evaluate(() => document.fonts.check('16px "CMS Text"')), true, "Local Red Hat font loaded");
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `${width}px archive overflow`);
+    assert.match(await page.locator(".cms").evaluate(node => getComputedStyle(node).fontFamily), /CMS Text/);
+    await page.getByRole("button", { name: "Select photographs", exact: true }).click();
+    await page.getByRole("button", { name: "Select photo", exact: false }).first().focus();
+    await page.keyboard.press("Space");
+    assert.equal(await page.locator(".admin-thumbnail[aria-pressed=true]").count(), 1);
+    await page.getByRole("button", { name: "Select all 110 matching", exact: true }).click();
+    await page.getByText("110 selected from this search.", { exact: false }).waitFor();
+    const download = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Export metadata review sheet", exact: true }).click();
+    assert.equal((await download).suggestedFilename(), "elliot-metadata-review.csv");
+    await page.getByLabel("Filter photographs", { exact: true }).selectOption("undated");
+    await page.getByText("0 selected from this search.", { exact: false }).waitFor();
+    assert.ok(page.url().includes("filter=undated"));
+    assert.equal(await page.getByRole("button", { name: "Export metadata review sheet" }).isDisabled(), true);
+    await page.getByRole("combobox", { name: "Appearance" }).selectOption("dark");
+    assert.equal(await page.locator(".cms").evaluate(node => getComputedStyle(node).backgroundColor), "rgb(0, 0, 0)");
+    assert.equal(await page.getByRole("button", { name: "Finish selecting", exact: true }).evaluate(node => getComputedStyle(node).color), "rgb(235, 235, 235)");
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `${width}px selected archive overflow`);
+    if (screenshots) await page.screenshot({ path: join(screenshots, `archive-dark-${width}.png`), fullPage: true });
+    await page.getByRole("button", { name: "Finish selecting", exact: true }).click();
+    await page.getByRole("link", { name: "Edit photo", exact: false }).first().click();
+    await page.getByRole("heading", { name: "Edit photograph", exact: true }).waitFor();
+    await page.locator('input[name="title"]').fill("Preserve my unfinished edit");
+    page.once("dialog", dialog => dialog.dismiss());
+    await page.getByRole("link", { name: "Photos", exact: true }).click();
+    assert.equal(await page.locator('input[name="title"]').inputValue(), "Preserve my unfinished edit");
+    await page.getByRole("button", { name: "Discard changes", exact: true }).click();
+    await page.getByRole("alertdialog").waitFor();
+    assert.equal(await page.getByRole("button", { name: "Cancel", exact: true }).evaluate(node => document.activeElement === node), true, "Cancellation starts focused");
+    assert.equal(await page.getByRole("alertdialog").evaluate(node => getComputedStyle(node).backgroundColor), "rgb(0, 0, 0)", "portalled confirmation matches explicit dark theme");
+    await page.getByRole("button", { name: "Cancel", exact: true }).click();
+    await page.waitForFunction(() => document.activeElement?.textContent === "Discard changes");
+    assert.equal(await page.getByRole("button", { name: "Discard changes", exact: true }).evaluate(node => document.activeElement === node), true, "Cancellation restores editor focus");
+    assert.equal(await page.locator('input[name="title"]').inputValue(), "Preserve my unfinished edit");
+    await page.getByRole("button", { name: "Save changes", exact: true }).click();
+    await page.getByText("Fixture save failed. Your edits remain.").waitFor();
+    assert.equal(await page.locator('input[name="title"]').inputValue(), "Preserve my unfinished edit");
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `${width}px editor overflow`);
+    if (screenshots) await page.screenshot({ path: join(screenshots, `editor-dark-${width}.png`), fullPage: true });
+    await page.goto(`${origin}/admin/photos/upload`, { waitUntil: "networkidle" });
+    await page.locator('input[type="file"]').setInputFiles({ name: "fixture.jpg", mimeType: "image/jpeg", buffer: Buffer.from("fictional bytes") });
+    await page.waitForFunction(() => document.querySelector('input[name="capturedAt"]').value === "2026-12-01");
+    await page.getByRole("button", { name: "Upload photograph", exact: true }).click();
+    await page.locator(".cms-progress").waitFor();
+    for (const link of await page.locator(".cms-nav a").all()) assert.equal(await link.getAttribute("aria-disabled"), "true");
+    assert.equal(await page.getByRole("button", { name: "Sign out", exact: true }).isDisabled(), true);
+    await page.evaluate(() => window.fixtureRelease());
+    await page.getByText("Fixture upload denied", { exact: true }).waitFor();
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `${width}px upload overflow`);
+    if (screenshots) await page.screenshot({ path: join(screenshots, `upload-dark-${width}.png`), fullPage: true });
+    await page.goto(`${origin}/admin/login`, { waitUntil: "networkidle" });
+    await page.getByRole("combobox", { name: "Appearance" }).selectOption("light");
+    await page.getByLabel("Email", { exact: true }).fill("fixture@example.invalid");
+    await page.getByLabel("Password", { exact: true }).fill("not-a-real-password");
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await page.getByText("Fixture sign-in denied. No real authentication.", { exact: true }).waitFor();
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `${width}px login overflow`);
+    if (screenshots) await page.screenshot({ path: join(screenshots, `login-light-${width}.png`), fullPage: true });
+    console.log(`${width}px: selection/export/date filter, dark portal, dirty guard/save failure, upload locks and login feedback passed`);
+  }
+  await page.setViewportSize({ width: 320, height: 1000 });
+  await page.goto(`${origin}/admin/photos`, { waitUntil: "networkidle" });
+  await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, "200% text: no archive overflow");
+  await page.getByRole("combobox", { name: "Appearance" }).selectOption("system");
+  await page.emulateMedia({ colorScheme: "dark" });
+  assert.equal(await page.locator(".cms").evaluate(node => getComputedStyle(node).backgroundColor), "rgb(0, 0, 0)", "System follows dark preference");
+  await page.emulateMedia({ colorScheme: "light" });
+  assert.equal(await page.locator(".cms").evaluate(node => getComputedStyle(node).backgroundColor), "rgb(255, 255, 255)", "System follows light preference");
+  if (screenshots) await page.screenshot({ path: join(screenshots, "archive-system-320-200.png"), fullPage: true });
+  assert.deepEqual(errors, [], "No browser errors");
+  assert.deepEqual(blocked, [], "No external or unexpected requests");
+  console.log("CMS browser: all offline assertions passed; zero external requests.");
+  await context.close();
+} finally {
+  await browser?.close();
+  if (server) await new Promise(resolve => server.close(resolve));
+}

@@ -27,6 +27,7 @@ exceptions are in [`dependency-updates.md`](dependency-updates.md).
 | --- | --- |
 | `NEXT_PUBLIC_SUPABASE_URL` | Supabase API origin; set explicitly for the intended environment. |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Required public client key. Legacy `NEXT_PUBLIC_SUPABASE_ANON_KEY` is also accepted. |
+| `CMS_ACCESS_MODE` | Server-only: unset / `legacy` preserves existing access; optional `shadow` compares shared `elliot` membership after verified Auth, without changing legacy decisions. Shared cutover is blocked pending Elliot-specific RLS/RPC review. See [CMS integration](shared-cms.md). |
 | `NEXT_PUBLIC_CLOUDFLARE_R2_PUBLIC_URL` | HTTPS published-image base, including the project prefix, e.g. `https://images.dextery.dev/elliotmairet`. |
 | `NEXT_PUBLIC_CLOUDFLARE_R2_MEDIA_URL` | Example/compatibility media base; present in the template but not currently read by application code. |
 | `CLOUDFLARE_S3_API_ENDPOINT` | Server-only R2 HTTPS origin, without a path, query or embedded credentials. |
@@ -105,6 +106,7 @@ npm run test:palette
 npm run test:similarity
 npm run test:images
 npm run test:admin
+npm run test:cms-browser
 npm run test:text
 npm run test:layout
 npm run test:palette:backfill

@@ -15,8 +15,7 @@ export function AdminWorkspace({ children }: { children: ReactNode }) {
   const canLeave = useCallback(() => !busyRef.current, []);
   const value = useMemo(() => ({ setUploadBusy }), [setUploadBusy]);
   return <UploadNavigation.Provider value={value}>
-    <AdminHeader uploading={uploadBusy} canLeave={canLeave} />
-    {children}
+    <AdminHeader uploading={uploadBusy} canLeave={canLeave}>{children}</AdminHeader>
   </UploadNavigation.Provider>;
 }
 

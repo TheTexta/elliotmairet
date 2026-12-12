@@ -19,43 +19,54 @@
 }
 
 .admin-ui {
-  --background: #fff;
-  --foreground: #000;
-  --popover: #fff;
-  --popover-foreground: #000;
-  --primary: #000;
-  --primary-foreground: #fff;
-  --secondary: #fff;
-  --secondary-foreground: #000;
-  --muted: #fff;
-  --muted-foreground: #000;
-  --accent: #000;
-  --accent-foreground: #fff;
-  --destructive: #000;
-  --border: #000;
-  --input: #000;
-  --ring: #000;
+  --background: var(--cms-canvas, light-dark(#fff, #000));
+  --foreground: var(--cms-ink, light-dark(#000, #ebebeb));
+  --popover: var(--background);
+  --popover-foreground: var(--foreground);
+  --primary: var(--foreground);
+  --primary-foreground: var(--background);
+  --secondary: var(--background);
+  --secondary-foreground: var(--foreground);
+  --muted: var(--background);
+  --muted-foreground: var(--foreground);
+  --accent: var(--foreground);
+  --accent-foreground: var(--background);
+  --destructive: var(--foreground);
+  --border: var(--foreground);
+  --input: var(--foreground);
+  --ring: var(--foreground);
   --radius: 0;
-  color-scheme: light;
-  accent-color: #000;
-  caret-color: #000;
+  color-scheme: light dark;
+  font-family: var(--font-red-hat-text, "CMS Text"), system-ui, sans-serif;
+  accent-color: var(--foreground);
+  caret-color: var(--foreground);
 }
+
+/* Radix portals remain outside Workspace. Match its explicit preference without
+   changing public body styles or moving the proven confirmation lifecycle. */
+.admin-ui:has(.cms[data-cms-theme="light"]),
+body:has(.cms[data-cms-theme="light"]) > .admin-ui { color-scheme: light; }
+.admin-ui:has(.cms[data-cms-theme="dark"]),
+body:has(.cms[data-cms-theme="dark"]) > .admin-ui { color-scheme: dark; }
 
 .admin-ui ::selection {
-  color: #fff;
-  background: #000;
+  color: var(--background);
+  background: var(--foreground);
 }
 
-/* Header actions hug their labels; full-size form actions remain 44px. */
-.admin-ui .admin-navigation button {
-  min-height: 1.5rem;
-  min-width: 0;
-  padding: 0.125rem 0.375rem;
-  cursor: pointer;
+.cms.admin-ui .cms-masthead {
+  background: var(--cms-canvas);
 }
-
-.admin-ui .admin-navigation button:disabled {
+.cms.admin-ui { --cms-danger: var(--cms-ink); }
+.cms.admin-ui .cms-action:disabled {
+  opacity: 1;
+  border-style: dashed;
+  color: var(--cms-ink);
+  background: var(--cms-canvas);
+}
+.cms.admin-ui .cms-masthead [aria-disabled="true"] {
   cursor: not-allowed;
+  text-decoration: line-through;
 }
 
 @media (hover: hover) {
@@ -65,82 +76,17 @@
     box-shadow: inset 0 0 0 3px currentColor;
   }
 
-  .admin-ui .admin-nav-link:hover:not([aria-disabled="true"]) {
-    box-shadow: inset 0 0 0 4px currentColor;
-  }
 }
 
 @layer components {
-  .admin-header {
-    position: sticky;
-    top: 0;
-    z-index: 40;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    gap: 0.25rem 1rem;
-    border-bottom: 1px solid #000;
-    padding: 0.5rem 1rem;
-    background: #fff;
-    color: #000;
-  }
-
-  .admin-brand,
-  .admin-nav-link,
-  .admin-navigation button {
-    display: inline-flex;
-    min-height: 1.5rem;
-    align-items: center;
-    font-size: 0.75rem;
-    line-height: 1rem;
-    font-weight: 600;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-  }
-
-  .admin-brand {
-    width: fit-content;
-  }
-
-  .admin-location {
-    display: none;
-    font-size: 0.75rem;
-  }
-
-  .admin-navigation {
-    grid-column: 1 / -1;
-    display: flex;
-    min-width: 0;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0;
-  }
-
-  .admin-nav-link {
-    padding: 0.125rem 0.375rem;
-    white-space: nowrap;
-  }
-
-  .admin-navigation button span {
-    white-space: nowrap;
-  }
-
-  .admin-nav-link[aria-current="page"] {
-    background: #000;
-    color: #fff;
-  }
-
-  .admin-header [aria-disabled="true"] {
-    cursor: not-allowed;
-    text-decoration: line-through;
-  }
-
   .admin-ui :is(a, summary):focus-visible {
-    outline: 2px solid #000;
+    outline: 2px solid var(--foreground);
     outline-offset: 3px;
   }
 
   .admin-page {
+    width: min(100%, 96rem);
+    margin-inline: auto;
     min-width: 0;
     padding: 1.5rem 1rem 3rem;
   }
@@ -171,28 +117,35 @@
     /* Cap incomplete rows without stretching a lone photograph across the page. */
     max-width: min(100%, calc(var(--photograph-ratio) * var(--admin-photo-row-height) * 1.5));
     scroll-margin-top: 8rem;
-    background: #fff;
+    background: var(--background);
     outline-offset: 3px;
   }
 
-  a.admin-thumbnail:hover {
-    outline: 1px solid #000;
+  :is(a, button).admin-thumbnail:hover {
+    outline: 1px solid var(--foreground);
   }
 
+  button.admin-thumbnail { cursor: pointer; border: 0; padding: 0; }
+  button.admin-thumbnail[aria-pressed="true"] { outline: 3px solid var(--foreground); }
+  .admin-selection-mark {
+    position: absolute;
+    inset: 0.25rem 0.25rem auto auto;
+    display: grid;
+    place-items: center;
+    width: 1.5rem;
+    height: 1.5rem;
+    background: var(--background);
+    color: var(--foreground);
+    border: 1px solid var(--foreground);
+    font-size: 0.875rem;
+    font-weight: 600;
+  }
   @media (min-width: 40rem) {
     .admin-page { padding: 2rem 2rem 3rem; }
-    .admin-header { padding-inline: 2rem; }
     .admin-photo-grid { --admin-photo-row-height: 7.2rem; gap: 1rem; }
-  }
-
-  @media (min-width: 48rem) {
-    .admin-header { grid-template-columns: minmax(0, 1fr) auto minmax(max-content, 1fr); }
-    .admin-location { display: block; text-align: center; }
-    .admin-navigation { grid-column: 3; justify-content: flex-end; gap: 0.5rem; }
   }
 
   @media (min-width: 64rem) {
     .admin-page { padding-inline: 3rem; }
-    .admin-header { padding-inline: 3rem; }
   }
 }

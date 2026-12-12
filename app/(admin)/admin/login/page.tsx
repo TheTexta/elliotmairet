@@ -16,11 +16,10 @@ export default async function AdminLoginPage() {
   }
 
   return (
-    <>
-    <AdminHeader anonymous />
+    <AdminHeader anonymous>
     <main className="admin-page py-12 sm:py-20">
       <section className="mx-auto w-full max-w-sm">
-        <h1 className="text-2xl font-medium">Sign in</h1>
+        <h1 className="cms-title">Sign in</h1>
         <p className="mt-3 max-w-xs text-sm leading-6">
           Sign in to manage photographs and site content.
         </p>
@@ -31,6 +30,6 @@ export default async function AdminLoginPage() {
         </details>
       </section>
     </main>
-    </>
+    </AdminHeader>
   );
 }

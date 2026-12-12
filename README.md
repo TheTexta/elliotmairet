@@ -57,7 +57,16 @@ Supabase to prerender routes and can fail if the database/schema is unavailable.
   Opening a photo starts the exit fade and responsive image request together;
   the detail view fades in once its image has decoded.
 - Photograph pages are image-only; the footer biography also supplies the homepage
-  description. Admin components retain scoped monochrome, square-edged styling.
+  description. Admin uses the vendored shared CMS workspace, local Red Hat fonts,
+  square-edged monochrome controls and System / Light / Dark appearance. Public
+  typography, layout and styles are unchanged.
+- The contact sheet preserves its uncropped, capture-date order and stable lazy
+  slots. Explicit selection can include every search match and export a
+  spreadsheet-safe metadata preparation CSV; this does not import or save changes.
+  A missing-capture-date filter helps organise undated work.
+- Optional server-only `CMS_ACCESS_MODE=shadow` compares verified-user membership
+  for the constant `elliot` project while legacy admin/RLS remains authoritative.
+  Shared cutover is deliberately blocked; see [CMS integration](docs/shared-cms.md).
 - The photo editor shows catalogue visibility and actual public uses (archive,
   photograph page, sitemap and palette-based colour matching). Removal reviews
   those consequences and tracked file cleanup; it does not introduce draft states,
@@ -68,6 +77,8 @@ Supabase to prerender routes and can fail if the database/schema is unavailable.
 Start with `npm run lint`; the [development guide](docs/development.md#checks-and-rollout-boundary)
 lists offline suites, type checks, isolated database tests and the CI/build boundary.
 This includes the isolated `test:colour-browser` recovery fixture.
+`npm run test:cms-browser` checks actual admin/shared components with synthetic
+data and mocked actions, without loading environment files or contacting services.
 Builds, operational scripts and live acceptance are not offline checks.
 
 - [Gallery, colour layout, image delivery and metadata](docs/public-gallery.md)

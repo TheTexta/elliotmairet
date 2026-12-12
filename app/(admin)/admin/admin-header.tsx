@@ -3,10 +3,11 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
+import { Workspace } from "@/lib/shared-cms/react";
 import { SignOutButton } from "./sign-out-button";
 
-export function AdminHeader({ uploading = false, canLeave = () => true, anonymous = false }: {
-  uploading?: boolean; canLeave?: () => boolean; anonymous?: boolean;
+export function AdminHeader({ uploading = false, canLeave = () => true, anonymous = false, children }: {
+  uploading?: boolean; canLeave?: () => boolean; anonymous?: boolean; children?: ReactNode;
 }) {
   const pathname = usePathname();
   const content = pathname.startsWith("/admin/content");
@@ -19,15 +20,15 @@ export function AdminHeader({ uploading = false, canLeave = () => true, anonymou
       onClick={event => { if (!canLeave()) event.preventDefault(); }}
       onNavigate={event => { if (!canLeave()) event.preventDefault(); }}>{children}</Link>;
   }
-  return <header className="admin-header">
-    {link(anonymous ? "/" : "/admin/photos", "Elliot Mairet", false, "admin-brand")}
-    <p className="admin-location">{location}</p>
-    <nav aria-label={anonymous ? "Archive" : "Admin"} className="admin-navigation">
-      {anonymous ? link("/", "View site") : <>
-        {link("/admin/photos", "Photos", !content)}
+  return <Workspace title="Elliot Mairet" className="admin-ui" site={anonymous || uploading ? null : "/"}
+    account={anonymous ? link("/", "View site") : <SignOutButton disabled={uploading} onAttempt={canLeave} />}
+    navigation={anonymous ? undefined : <>
+        {link("/admin/photos", "Photos", !content && !pathname.endsWith("/upload") && !pathname.endsWith("/tools"))}
+        {link("/admin/photos/upload", "Upload", pathname.endsWith("/upload"))}
         {link("/admin/content", "Site content", content)}
-        <SignOutButton disabled={uploading} onAttempt={canLeave} />
-      </>}
-    </nav>
-  </header>;
+        {link("/admin/photos/tools", "Advanced tools", pathname.endsWith("/tools"))}
+    </>}>
+    <p className="sr-only" role="status">{location}</p>
+    {children}
+  </Workspace>;
 }

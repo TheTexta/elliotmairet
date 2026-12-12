@@ -57,12 +57,16 @@ test("admin CSS defines scoped tokens without changing public radius/body defaul
   for (const utility of ["bg-primary", "text-primary-foreground", "bg-popover", "border-input", "text-muted-foreground"]) assert.ok(result.css.includes(`.${utility}`), utility);
 });
 
-test("admin chrome uses only black and white, with image and palette colour left intact", () => {
+test("admin chrome bridges shared monochrome themes, with image and palette colour left intact", () => {
   const root = new URL("../../app/(admin)/admin/", import.meta.url);
   const css = readFileSync(new URL("admin.css", root), "utf8");
   const colours = [...css.matchAll(/#[a-f\d]{3,8}\b/gi)].map(match => match[0]);
-  assert.ok(colours.length > 20);
-  assert.ok(colours.every(colour => ["#000", "#fff"].includes(colour.toLowerCase())));
+  assert.ok(colours.length >= 4);
+  assert.ok(colours.every(colour => ["#000", "#fff", "#ebebeb"].includes(colour.toLowerCase())));
+  assert.match(css, /--background: var\(--cms-canvas/);
+  assert.match(css, /--foreground: var\(--cms-ink/);
+  assert.match(css, /body:has\(\.cms\[data-cms-theme="dark"\]\) > \.admin-ui/);
+  assert.match(css, /"CMS Text"/);
   for (const entry of readdirSync(root, { recursive: true }).filter(entry => entry.endsWith(".tsx"))) {
     const source = readFileSync(new URL(entry, root), "utf8");
     assert.doesNotMatch(source, /(?:text|border|bg|divide)-(?:neutral|gray|slate|red|amber|blue)-\d+/, entry);

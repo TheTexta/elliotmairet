@@ -44,10 +44,16 @@ verification of production state.
   Unknown charges cannot be retried.
 - Photos, editing, upload, tools and Site content share an authenticated layout
   and persistent header. Login shares the visual language, not privileged nav.
-  Montserrat, plain **Elliot Mairet** branding, black/white chrome, thin rules and
-  square controls remain consistent; photographs/swatches retain colour.
-  Header targets are compact 24px; fields/primary actions remain 44px. Sign out
-  uses enabled pointer and busy not-allowed cursors.
+  The shared CMS workspace uses local Red Hat fonts, plain **Elliot Mairet**
+  branding, monochrome Light/Dark/System chrome, thin rules and square controls;
+  photographs/swatches retain colour. Navigation, fields and actions have 44px
+  minimum targets. Sign out retains its busy lock.
+- Explicit contact-sheet selection prepares an actual metadata CSV for all
+  selected search matches, including unloaded previews. It neither imports nor
+  saves changes. Capture-date missing is a URL-backed filter. Generated text
+  remains reviewable and protected manual text is preserved. See the current
+  [shared CMS integration and access boundary](shared-cms.md); dated visual
+  records below describe their historical implementation, not this integration.
 
 With automatic alt enabled or its setting unavailable, **Missing title or
 description** tests editable source text only; manual alt/caption controls stay
@@ -86,8 +92,10 @@ shared controls and Radix confirmation with synthetic data and mocked actions,
 Next adapters and image delivery. At **320/768/1440px**, selected usage, empty
 palette, removal consequences, Cancel/focus return and uncertain-removal feedback
 pass; unsaved text is retained and Cancel dispatches nothing. No external/backend
-requests or browser errors occurred. At **320px/200% root text**, changed content
-and dialog remain contained, but the unchanged header navigation overflows.
+requests or browser errors occurred. At **320px/200% root text**, wrapping the
+navigation reduced the page width from 560px to 320px. In all four cases the
+navigation controls remained visible and keyboard-focusable, the dialog stayed
+within the viewport and no horizontal page scrolling was needed.
 No full accessibility certification, real authentication/persistence, production
 build (it reads Supabase), mutation or deployment is claimed.
 
