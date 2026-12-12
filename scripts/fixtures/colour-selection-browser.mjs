@@ -113,7 +113,11 @@ export function runColourSelectionTests(require) {
     click(hero()); await ready();
     check(hero().disabled && swatch(0).getAttribute("aria-pressed") === "false", "Hero resets selection and pressed state together");
     check(matches().includes("independent.jpg"), "Reset restores full-palette matching");
-    click(swatch(0)); await wait(10); click(swatch(1)); await ready();
+    const gridTop = node("[aria-busy]").getBoundingClientRect().top;
+    click(swatch(0));
+    await until(() => node("[aria-busy=true].opacity-0"), "Colour switch did not start fading the grid");
+    check(node("[aria-busy]").getBoundingClientRect().top === gridTop, "Switching colours leaves no loading text row above the grid");
+    click(swatch(1)); await ready();
     check(hasColourMatches("light"), "Cancelled fade cannot overwrite latest selection");
     click(swatch(0)); await wait(10); mount("next.jpg"); await ready();
     check(hero().disabled, "Keyed navigation resets hero before stale fade completes");

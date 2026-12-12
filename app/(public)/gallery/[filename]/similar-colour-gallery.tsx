@@ -54,6 +54,7 @@ export function SimilarColourGallery({
   >("loading");
   const hasMore = Boolean(matches && visibleCount < matches.length);
   const isPending = status === "loading" || status === "fading-out";
+  const isSwitchingColour = isPending && matches !== undefined && !isRetrying;
   const hasPreviousResults = Boolean(matches?.length);
   const feedback = status === "error"
     ? hasPreviousResults
@@ -177,7 +178,7 @@ export function SimilarColourGallery({
         ))}
       </nav>
 
-      <div className={feedback ? "mb-4" : undefined}>
+      <div className={isSwitchingColour ? "sr-only" : feedback ? "mb-4" : undefined}>
         <p aria-atomic="true" role="status">{feedback}</p>
         {status === "error" || isRetrying ? (
           <button
