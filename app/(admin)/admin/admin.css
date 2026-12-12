@@ -139,7 +139,7 @@ body:has(.cms[data-cms-theme="dark"]) > .admin-ui { color-scheme: dark; }
     }
     .admin-hover-frame[data-visible] {
       transition-property: opacity, transform, width, height;
-      transition-duration: 120ms, 160ms, 160ms, 160ms;
+      transition-duration: 120ms, 250ms, 250ms, 250ms;
       transition-timing-function: cubic-bezier(.22, 1, .36, 1);
     }
   }

@@ -21,10 +21,11 @@ The Infrastructure Figma workspace (`QccgILPVCw0Uofge2n2i3e`, nodes `117:645`,
 `133:1005`, `133:1129` and `117:708`) is the shared presentation reference.
 The shared masthead owns its full-width rule, ticks, 16px text inset and responsive
 32/60px navigation. Host pages use the shared `--cms-gutter` (48px desktop / 20px
-mobile / 16px compact), and `AdminPageHeading` applies `cms-heading` to a full-width, centred
-thin-ruled title. Page actions sit below that title instead of squeezing its rules.
-The archive uses the active Photos tab as its visible title and starts with
-Upload photo. The footer opens Dexter Young's portfolio in a new tab.
+mobile / 16px compact). The active tab labels Photos, Upload, Site content and
+Tools; their headings remain accessible to screen readers. Sign-in and detail
+views have their own visible titles. The archive hover frame glides for 250ms
+and fades for 120ms unless reduced motion is enabled.
+The footer opens Dexter Young's portfolio in a new tab.
 The short **Tools** header label keeps all four links on one mobile navigation row;
 it still opens the existing Advanced tools page.
 

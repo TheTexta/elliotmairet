@@ -12,7 +12,7 @@ export default async function UploadPhotographPage({ searchParams }: { searchPar
   await requireAdmin();
   const [params, automatic] = await Promise.all([searchParams, getAutomaticTextStatusAction()]);
   return <main className="admin-page">
-    <AdminPageHeading title="Upload photograph" backHref={galleryReturnHref(params.returnTo)} />
+    <AdminPageHeading tabTitle title="Upload photograph" backHref={galleryReturnHref(params.returnTo)} />
     <UploadForm returnHref={galleryReturnHref(params.returnTo)} automaticAlt={automatic.status ? automatic.status.descriptionAltEnabled ?? false : null} />
   </main>;
 }

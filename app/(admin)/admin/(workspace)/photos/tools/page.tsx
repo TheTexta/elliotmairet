@@ -20,7 +20,7 @@ export default async function PhotoToolsPage({ searchParams }: { searchParams: P
   const states = available ? await supabase.rpc("photograph_text_states") : null;
   const automaticAlt = automatic.status ? automatic.status.descriptionAltEnabled ?? false : null;
   return <main className="admin-page">
-    <AdminPageHeading title="Photo tools" backHref={galleryReturnHref(params.returnTo)} />
+    <AdminPageHeading tabTitle title="Photo tools" backHref={galleryReturnHref(params.returnTo)} />
     <div className="max-w-4xl space-y-8">
       <section id="automatic-text" className="scroll-mt-32"><AutomaticTextStatus initialStatus={automatic.status ?? null} loadError={automatic.error} /></section>
       <details id="admin-tools" className="border-t border-border pt-2">

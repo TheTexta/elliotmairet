@@ -130,7 +130,7 @@ function App() {
   const path = usePathname();
   if (path.includes("login")) return <AdminConfirmBoundary><AdminHeader anonymous><main className="admin-page"><AdminPageHeading title="Sign in" /><div className="mx-auto max-w-sm"><LoginForm /></div></main></AdminHeader></AdminConfirmBoundary>;
   return <AdminConfirmBoundary><AdminWorkspace><main className="admin-page">
-    {path.endsWith("/upload") ? <><AdminPageHeading title="Upload photograph" /><UploadForm automaticAlt /></>
+    {path.endsWith("/upload") ? <><AdminPageHeading tabTitle title="Upload photograph" backHref="/admin/photos" /><UploadForm automaticAlt /></>
       : path.endsWith("/edit") ? <><AdminPageHeading title="Edit photograph" /><div className="grid gap-8 lg:grid-cols-2"><img alt="Selected photograph" src={window.fixtureImage} className="w-full" /><PhotographEditForm photograph={photo} automaticAlt /></div></>
       : <PhotographArchive photographs={photos} automaticAlt />}
   </main></AdminWorkspace></AdminConfirmBoundary>;
@@ -193,8 +193,8 @@ try {
     await thumbnails.first().hover();
     await page.waitForFunction(() => getComputedStyle(document.querySelector(".admin-hover-frame")).opacity === "1");
     await thumbnails.nth(2).hover();
-    const sliding = await hoverFrame.evaluate(node => node.getAnimations().some(animation => animation.transitionProperty === "transform"));
-    assert.equal(sliding, width === 1440, "Only animate the sliding frame with motion enabled");
+    const glide = await hoverFrame.evaluate(node => node.getAnimations().find(animation => animation.transitionProperty === "transform")?.effect.getTiming().duration);
+    assert.equal(glide, width === 1440 ? 250 : undefined, "Glide for 250ms only with motion enabled");
     await hoverFrame.evaluate(node => Promise.all(node.getAnimations().map(animation => animation.finished)));
     assert.deepEqual(await hoverFrame.boundingBox(), await thumbnails.nth(2).boundingBox());
     if (screenshots) await page.screenshot({ path: join(screenshots, `archive-hover-${width}.png`) });

@@ -16,7 +16,7 @@ export default async function AdminContentPage() {
 
   return (
     <main className="admin-page">
-      <AdminPageHeading title="Site content" />
+      <AdminPageHeading tabTitle title="Site content" />
       <ContentForm initialContent={siteContent} />
     </main>
   );
