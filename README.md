@@ -53,6 +53,7 @@ Supabase to prerender routes and can fail if the database/schema is unavailable.
   recoverable, provider-aware cleanup handles partial failures.
 - Public routes use daily revalidation plus admin-triggered cache invalidation.
   One server-rendered image tree serves both colour-masonry breakpoint plans.
+  All archive thumbnails load eagerly and fade in with their hover palettes.
 - Photograph pages are image-only; the footer biography also supplies the homepage
   description. Admin components retain scoped monochrome, square-edged styling.
 - The photo editor shows catalogue visibility and actual public uses (archive,

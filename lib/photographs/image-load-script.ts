@@ -8,8 +8,11 @@ export const photographImageLoadScript = `(() => {
     if (!(image instanceof HTMLImageElement) || !image.hasAttribute('data-photograph') ||
         !image.complete || !image.naturalWidth || seen.has(image)) return;
     seen.add(image);
-    if (!reducedMotion.matches && image.animate) {
-      image.animate([{ opacity: 0 }, { opacity: 1 }], {
+    const thumbnail = image.closest('[data-thumbnail]');
+    if (thumbnail) thumbnail.dataset.thumbnail = 'loaded';
+    const target = thumbnail || image;
+    if (!reducedMotion.matches && target.animate) {
+      target.animate([{ opacity: 0 }, { opacity: 1 }], {
         duration: 300,
         easing: 'cubic-bezier(0, 0, 0.2, 1)'
       });

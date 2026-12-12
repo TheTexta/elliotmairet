@@ -20,14 +20,14 @@ export type PhotoGalleryItem = {
 
 export function GalleryItem({
   className = "",
-  eager: eagerOverride,
+  highPriority,
   index,
   layout,
   photograph,
   style,
 }: {
   className?: string;
-  eager?: boolean;
+  highPriority?: boolean;
   index: number;
   layout: "grid" | "masonry" | "positioned";
   photograph: PhotoGalleryItem;
@@ -37,13 +37,13 @@ export function GalleryItem({
   const imageAlt = photograph.alt?.trim() || (photograph.difference === undefined
     ? `Archive photograph ${archiveLabel}, ${photograph.year}`
     : `Photograph with a colour difference of ${photograph.difference.toFixed(1)}`);
-  const eager = eagerOverride ?? (photograph.difference === undefined && index < 2);
+  const prioritize = highPriority ?? (photograph.difference === undefined && index < 2);
   const unknownDimensions = layout === "positioned"
     && ![photograph.width, photograph.height].every(value => Number.isFinite(value) && value > 0);
 
   return (
     <article
-      className={`group break-inside-avoid text-[#e2e1e1] ${className} ${
+      className={`break-inside-avoid text-[#e2e1e1] ${className} ${
         layout === "masonry" ? "mb-4 inline-block w-full align-top" : ""
       }`}
       style={layout === "grid" ? { order: index } : style}
@@ -55,23 +55,26 @@ export function GalleryItem({
         resetScroll
         transitionType={photograph.difference === undefined ? "gallery-to-photo" : "photo-to-photo"}
       >
+        {/* The head script can mark cached thumbnails loaded before hydration. */}
         <figure
-          className={`relative m-0 bg-white ${layout === "positioned" ? "" : "min-h-15"}`}
+          className={`group relative m-0 bg-white ${layout === "positioned" ? "" : "min-h-15"}`}
+          data-thumbnail="pending"
+          suppressHydrationWarning
           style={layout === "positioned" ? { aspectRatio: 1 / photographAspectRatio(photograph) } : undefined}
         >
           <FadingImage
             alt={imageAlt}
             className={layout === "positioned" ? "absolute inset-0 h-full w-full object-contain" : "block h-auto w-full"}
-            fetchPriority={eager ? "high" : "auto"}
+            fetchPriority={prioritize ? "high" : "auto"}
             height={unknownDimensions ? 1024 : photograph.height}
-            loading={eager ? "eager" : "lazy"}
+            loading="eager"
             quality={74}
             sizes={galleryImageSizes}
             src={photograph.imageUrl}
             width={unknownDimensions ? 1024 : photograph.width}
           />
           {photograph.palette && photograph.palette.length > 0 ? (
-            <div className="pointer-events-none absolute top-2 right-2 z-10 hidden overflow-hidden opacity-0 shadow-[0_1px_6px_rgba(0,0,0,0.35)] transition-opacity duration-100 ease-out group-hover:opacity-100 sm:flex" aria-hidden="true">
+            <div className="pointer-events-none invisible absolute top-2 right-2 z-10 hidden overflow-hidden opacity-0 shadow-[0_1px_6px_rgba(0,0,0,0.35)] transition-opacity duration-100 ease-out group-data-[thumbnail=loaded]:visible group-hover:opacity-100 motion-reduce:transition-none sm:flex [@media(scripting:none)]:visible" aria-hidden="true">
               {photograph.palette.map((hex, paletteIndex) => (
                 <span className="h-3.5 w-3.5" key={`${hex}-${paletteIndex}`} style={{ backgroundColor: hex }} />
               ))}

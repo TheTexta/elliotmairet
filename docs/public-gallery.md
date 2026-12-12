@@ -101,14 +101,16 @@ boundaries are not guaranteed.
 ## Image delivery
 
 Public photographs use responsive markup from Next.js `getImageProps`, with the
-same pure custom loader used by admin `next/image` components. Leading images
-from both breakpoint plans load eagerly at high priority; other thumbnails are
-lazy. Detail sizing accounts for available width and the 80vh frame. Quality is
+same pure custom loader used by admin `next/image` components. All archive
+thumbnails load eagerly, with high priority reserved for leading images from
+both breakpoint plans. Colour matches load eagerly within each rendered batch.
+Detail sizing accounts for available width and the 80vh frame. Quality is
 74 for thumbnails and 82 for full photographs.
 
 The public layout preconnects to the configured image origin. An inline head
 script implements the 300ms image fade using native load events, including cached
-images and client navigation, without waiting for hydration. Reduced-motion
+images and client navigation, without waiting for hydration. Hover palettes
+stay hidden until the thumbnail loads, then share its figure's fade. Reduced-motion
 visitors bypass the fade; photographs remain visible without JavaScript.
 Links prefetch on hover, keyboard focus or touch, not automatically for every
 visible photograph route.

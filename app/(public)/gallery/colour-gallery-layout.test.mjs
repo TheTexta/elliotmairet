@@ -79,7 +79,7 @@ test("the server emits one photograph tree with both responsive positions", () =
   const html = renderToStaticMarkup(createElement(exports.ColourPhotoGallery, { photographs, columnPlans }));
   assert.equal(calls.length, photographs.length);
   assert.equal(new Set(calls.map(call => call.photograph.filename)).size, photographs.length);
-  assert.deepEqual(calls.filter(call => call.eager).map(call => call.photograph.filename).sort(), ["a", "b", "c"]);
+  assert.deepEqual(calls.filter(call => call.highPriority).map(call => call.photograph.filename).sort(), ["a", "b", "c"]);
   assert.ok(html.includes("--mobile-height:calc("));
   assert.ok(html.includes("--desktop-height:calc("));
   assert.ok(html.includes(`--mobile-tracks:${2 + masonryGap}`));

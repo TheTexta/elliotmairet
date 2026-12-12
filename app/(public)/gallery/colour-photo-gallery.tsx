@@ -13,7 +13,7 @@ export function ColourPhotoGallery({
 }) {
   const mobile = masonryGeometry(photographs, columnPlans.mobile);
   const desktop = masonryGeometry(photographs, columnPlans.desktop);
-  const eager = new Set([
+  const highPriority = new Set([
     ...columnPlans.mobile.slice(0, 2).flatMap((column) => column.slice(0, 1)),
     ...columnPlans.desktop.slice(0, 2).flatMap((column) => column.slice(0, 1)),
   ]);
@@ -47,7 +47,7 @@ export function ColourPhotoGallery({
           return (
             <GalleryItem
               className={styles.photograph}
-              eager={eager.has(itemIndex)}
+              highPriority={highPriority.has(itemIndex)}
               index={index}
               key={photographs[itemIndex].filename}
               layout="positioned"
