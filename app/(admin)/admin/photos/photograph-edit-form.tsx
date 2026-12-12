@@ -128,7 +128,8 @@ export function PhotographEditForm({ photograph, automaticAlt = false, returnHre
     </form>
     <details className="mt-6 border-t border-border text-sm">
       <summary className="min-h-11 cursor-pointer py-3 focus-visible:outline-2">Remove this photograph</summary>
-      <p className="mb-2 max-w-prose text-sm">Permanently removes this photograph from the public archive. This does not affect other photographs.</p>
+      <p className="mb-2 max-w-prose text-sm">Removes this photograph from the public archive, its photograph page, colour matching and the sitemap. Existing links to its page will stop working. Other photographs are kept.</p>
+      <p className="mb-3 max-w-prose text-sm">Original-file cleanup is tracked. If it remains unfinished, review Tools → File maintenance. Removal does not recall copies already held by browsers or search engines.</p>
       <DeleteButton id={photograph.id} filename={photograph.filename} returnHref={returnHref} disabled={pending} />
     </details>
   </section>;

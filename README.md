@@ -55,6 +55,10 @@ Supabase to prerender routes and can fail if the database/schema is unavailable.
   One server-rendered image tree serves both colour-masonry breakpoint plans.
 - Photograph pages are image-only; the footer biography also supplies the homepage
   description. Admin components retain scoped monochrome, square-edged styling.
+- The photo editor shows catalogue visibility and actual public uses (archive,
+  photograph page, sitemap and palette-based colour matching). Removal reviews
+  those consequences and tracked file cleanup; it does not introduce draft states,
+  collection memberships or original-image replacement.
 
 ## Checks and documentation
 

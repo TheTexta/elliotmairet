@@ -540,6 +540,12 @@ test("dedicated editing starts open, retaining labelled secondary details", () =
   assert.equal(editor.props["aria-label"], `Edit photo ${photo.filename}`);
   assert.ok(find(editor, node => node.type === "form" && node.props["aria-label"] === `Edit text for ${photo.filename}`));
   assert.ok(find(editor, node => node.type === "summary" && node.props["aria-label"] === `Alt text, date and file details for ${photo.filename}`));
+  const removal = find(editor, node => node.type === "details" && find(node, child => child.type === "summary" && child.props.children === "Remove this photograph"));
+  const consequences = nodes(removal, node => node.type === "p").map(node => node.props.children).join(" ");
+  assert.match(consequences, /public archive, its photograph page, colour matching and the sitemap/);
+  assert.match(consequences, /Existing links.*stop working.*Other photographs are kept/);
+  assert.match(consequences, /cleanup is tracked.*Tools → File maintenance/);
+  assert.match(consequences, /does not recall copies/);
 });
 
 test("login fields and submission stay locked while sign-in is pending", () => {
@@ -572,8 +578,26 @@ test("delete confirmation never calls the action on Cancel; confirmation dispatc
     await find(tree, node => node.type === "button").props.onClick();
     assert.equal(calls, accepted ? 1 : 0);
     assert.match(warning.description, /original\.jpg.*cannot be undone/s);
+    assert.match(warning.description, /public archive, its photograph page, colour matching and the sitemap/);
+    assert.match(warning.description, /Existing links.*stop working.*Other photographs are kept/);
+    assert.match(warning.description, /cleanup is tracked.*Tools → File maintenance.*may finish later/);
+    assert.match(warning.description, /discards any unsaved edits/);
     assert.equal(warning.destructive, true);
   }
+});
+
+test("uncertain removal keeps the editor open and asks for an archive check, not a blind retry", async () => {
+  const h = hooks();
+  const { DeleteButton } = load("./delete-button.tsx", {
+    react: h.react,
+    "./photo-page-actions": { removePhotographAndReturnAction: async () => { throw new Error("Private transport detail"); } },
+  });
+  const render = () => h.render(DeleteButton, { id: photo.id, filename: photo.filename });
+  render();
+  await h.submit();
+  const error = find(render(), node => node.props?.role === "alert").props.children;
+  assert.match(error, /Keep a copy of any unsaved edits.*check Photos before trying again.*may already have completed/);
+  assert.doesNotMatch(error, /Private transport detail|Refresh/);
 });
 
 test("paid retries require confirmation with the shared $5 cap; Cancel sends nothing", async () => {
@@ -773,8 +797,9 @@ test("shared header uses the same navigation and blocks active-upload links on e
   }
 });
 
-test("edit route authenticates first and loads only its photograph plus palette", async () => {
-  const id = "00000000-0000-4000-8000-000000000011", calls = [], palette = [{ hex: "#f00" }];
+test("edit route authenticates first and shows catalogue visibility and palette-aware usage without extra reads", async () => {
+  const id = "00000000-0000-4000-8000-000000000011", calls = [];
+  let palette = [{ hex: "#f00" }];
   const sources = { title: "manual", description: "ai", alt_text: "ai" };
   let missing = false;
   const { default: EditPage, maxDuration } = load("../(workspace)/photos/[id]/edit/page.tsx", {
@@ -792,6 +817,15 @@ test("edit route authenticates first and loads only its photograph plus palette"
   assert.deepEqual(calls.filter(([kind]) => kind === "photo" || kind === "palette"), [["photo", id], ["palette", id]]);
   assert.equal(editor.props.photograph.palette, palette); assert.equal(editor.props.photograph.textSources, sources);
   assert.equal(editor.props.automaticAlt, true); assert.equal(editor.props.returnHref, "/admin/photos?q=tree");
+  const usageText = tree => nodes(find(tree, node => node.props?.["aria-label"] === "Visibility and usage"), node => node.type === "p" || node.type === "h2")
+    .map(node => node.props.children).join(" ");
+  assert.match(usageText(tree), /Public photograph.*public archive.*photograph page.*sitemap.*no draft or hidden state/);
+  assert.match(usageText(tree), /Colour matching uses its extracted palette/);
+  assert.match(usageText(tree), /Saving text updates public metadata, not the original image or its URL/);
+  palette = [];
+  calls.length = 0;
+  assert.match(usageText(await render(id)), /No extracted palette.*cannot appear in colour matches/);
+  assert.deepEqual(calls.map(([kind]) => kind), ["auth", "photo", "palette", "rpc"]);
   calls.length = 0; await assert.rejects(render("bad-id"), /not-found/); assert.deepEqual(calls, [["auth"]]);
   missing = true; await assert.rejects(render(id), /not-found/);
 });

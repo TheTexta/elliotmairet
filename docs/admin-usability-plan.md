@@ -27,6 +27,14 @@ verification of production state.
   description lead; alt/date/file/palette details remain available below. Returning
   restores search/filter, revealed depth, scroll and originating keyboard focus
   when session storage is available. Obsolete `page` parameters are ignored.
+  Beside the selected preview, visibility/usage explains that catalogue entries
+  are public in the archive, their own page and sitemap, with colour matching
+  dependent on an extracted palette. There is no draft/hidden publication state
+  or collection-membership model. Saved text changes public metadata, not the
+  original image or URL. Removal disclosure and confirmation name those public
+  uses, broken page links and tracked original-file cleanup; they do not promise
+  to recall external cached copies. Uncertain removal asks admins to preserve
+  unsaved text and check Photos before retrying.
 - `/admin/photos/upload` opens the dedicated workspace. Active requests lock
   shared navigation/sign-out; prepared files warn before leaving. See
   [capture-date and publication recovery](photograph-storage.md#capture-dates-and-recovery).
@@ -69,6 +77,19 @@ See [component maintenance](admin-components.md), [`PRODUCT.md`](../PRODUCT.md)
 and [`DESIGN.md`](../DESIGN.md). `test:admin` covers offline interaction/state,
 routes, components and homepage metadata; it is not signed-in live acceptance.
 Save/discard unfinished work before refreshing an admin tab.
+
+### Local visibility/usage verification — 2026-12-12
+
+Offline checks pass: admin **82**, text **97**, upload **52**, images **32**,
+lint and TypeScript. The isolated fixture renders the actual editor route/form,
+shared controls and Radix confirmation with synthetic data and mocked actions,
+Next adapters and image delivery. At **320/768/1440px**, selected usage, empty
+palette, removal consequences, Cancel/focus return and uncertain-removal feedback
+pass; unsaved text is retained and Cancel dispatches nothing. No external/backend
+requests or browser errors occurred. At **320px/200% root text**, changed content
+and dialog remain contained, but the unchanged header navigation overflows.
+No full accessibility certification, real authentication/persistence, production
+build (it reads Supabase), mutation or deployment is claimed.
 
 ## Goal and constraints
 

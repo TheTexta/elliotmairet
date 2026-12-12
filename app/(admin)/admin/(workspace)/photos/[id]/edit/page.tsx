@@ -37,6 +37,14 @@ export default async function EditPhotographPage({ params, searchParams }: {
         <Image alt={photograph.altText ?? photograph.title ?? ""} src={photographUrl(photograph.storagePath)} width={photograph.width} height={photograph.height}
           sizes="(min-width: 1024px) 46vw, 100vw" className="h-auto max-h-[70svh] w-full object-contain object-top" />
         <p className="wrap-anywhere text-xs">{photograph.filename}</p>
+        <section aria-label="Visibility and usage" className="space-y-2 border-t border-border pt-3 text-sm leading-6">
+          <h2 className="font-medium">Public photograph</h2>
+          <p>Included in the public archive, its photograph page and the sitemap. Catalogue photographs have no draft or hidden state.</p>
+          <p>{palette.length
+            ? "Colour matching uses its extracted palette. Results depend on the colours selected."
+            : "No extracted palette is available, so this photograph cannot appear in colour matches."}</p>
+          <p>Saving text updates public metadata, not the original image or its URL.</p>
+        </section>
       </div>
       <div className="min-w-0 space-y-6">
         <PhotographEditForm photograph={{ ...photograph, palette, textSources: sources[id] }} returnHref={returnHref}
