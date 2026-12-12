@@ -51,6 +51,7 @@ export function GalleryItem({
       <TransitionLink
         className="block no-underline focus-visible:outline focus-visible:outline-white"
         href={`/gallery/${encodeURIComponent(photograph.filename)}`}
+        photo={{ src: photograph.imageUrl, width: photograph.width, height: photograph.height }}
         prefetchOnIntent
         resetScroll
         transitionType={photograph.difference === undefined ? "gallery-to-photo" : "photo-to-photo"}

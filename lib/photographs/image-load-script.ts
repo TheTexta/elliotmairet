@@ -6,7 +6,8 @@ export const photographImageLoadScript = `(() => {
 
   function reveal(image) {
     if (!(image instanceof HTMLImageElement) || !image.hasAttribute('data-photograph') ||
-        !image.complete || !image.naturalWidth || seen.has(image)) return;
+        !image.complete || !image.naturalWidth || seen.has(image) ||
+        image.hasAttribute('data-page-fade')) return;
     seen.add(image);
     const thumbnail = image.closest('[data-thumbnail]');
     if (thumbnail) thumbnail.dataset.thumbnail = 'loaded';

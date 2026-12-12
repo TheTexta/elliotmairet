@@ -115,6 +115,13 @@ visitors bypass the fade; photographs remain visible without JavaScript.
 Links prefetch on hover, keyboard focus or touch, not automatically for every
 visible photograph route.
 
+On archive and similar-photo links, activation preloads the same responsive
+source as the detail page and starts a 100ms fade to white. The page stays
+white until the displayed image decodes, then fades in as a unit over 300ms.
+The image skips its separate load fade during this transition. A failed image
+still reveals the page so navigation remains available. Reduced motion bypasses
+both fades. The return to the archive uses the route view transition.
+
 Social previews use transformations capped at 1200px wide, not originals.
 Image sizing/delivery retain the one-hour R2 cache policy and source
 checksum/version checks; oversized-original handling is in
@@ -169,6 +176,10 @@ validation in
 [`preview-navigation-bridge.tsx`](../app/%28public%29/preview-navigation-bridge.tsx).
 
 ## Verification
+
+With a production build running locally, `node scripts/test-photo-transition-browser.mjs [port]`
+(default 3000) holds back detail images in Chromium to check the archive and
+similar-photo transitions on mobile and desktop.
 
 Use `test:layout`, `test:similarity`, `test:palette`, `test:images`, lint and a
 catalogue-connected build for changes to these boundaries. The isolated

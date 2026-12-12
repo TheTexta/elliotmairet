@@ -2,6 +2,7 @@
 
 import { useLayoutEffect } from "react";
 
+import { cancelPhotoExit } from "./photo-transition";
 import { clearScrollReset, hasScrollReset } from "./transition-link";
 
 export function ScrollToTop({
@@ -11,6 +12,8 @@ export function ScrollToTop({
   routeKey: string;
   transitionTypes: string | string[];
 }) {
+  useLayoutEffect(() => cancelPhotoExit, [routeKey]);
+
   useLayoutEffect(() => {
     const types = Array.isArray(transitionTypes)
       ? transitionTypes
