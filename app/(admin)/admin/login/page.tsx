@@ -5,6 +5,7 @@ import { getAdminSession } from "@/lib/supabase/admin";
 
 import { LoginForm } from "./login-form";
 import { AdminHeader } from "../admin-header";
+import { AdminPageHeading } from "../page-heading";
 
 export const metadata: Metadata = {
   title: "Archive admin",
@@ -17,9 +18,9 @@ export default async function AdminLoginPage() {
 
   return (
     <AdminHeader anonymous>
-    <main className="admin-page py-12 sm:py-20">
+    <main className="admin-page">
+      <AdminPageHeading title="Sign in" />
       <section className="mx-auto w-full max-w-sm">
-        <h1 className="cms-title">Sign in</h1>
         <p className="mt-3 max-w-xs text-sm leading-6">
           Sign in to manage photographs and site content.
         </p>

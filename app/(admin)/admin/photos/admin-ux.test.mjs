@@ -792,6 +792,7 @@ test("shared header uses the same navigation and blocks active-upload links on e
     assert.equal(tree.props.title, "Elliot Mairet");
     assert.equal(tree.props.site, null);
     const navigation = nodes(tree.props.navigation, node => node.type === "a");
+    assert.deepEqual(navigation.map(link => link.props.children), ["Photos", "Upload", "Site content", "Tools"]);
     for (const link of navigation) {
       assert.equal(link.props["aria-disabled"], true); assert.equal(link.props.tabIndex, -1); assert.equal(link.props.prefetch, false);
       let prevented = false; link.props.onNavigate({ preventDefault() { prevented = true; } }); assert.equal(prevented, true);

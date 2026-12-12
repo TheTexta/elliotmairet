@@ -88,7 +88,7 @@ body:has(.cms[data-cms-theme="dark"]) > .admin-ui { color-scheme: dark; }
     width: min(100%, 96rem);
     margin-inline: auto;
     min-width: 0;
-    padding: 1.5rem 1rem 3rem;
+    padding: 1rem var(--cms-gutter) 3rem;
   }
 
   .admin-back-link {
@@ -141,11 +141,6 @@ body:has(.cms[data-cms-theme="dark"]) > .admin-ui { color-scheme: dark; }
     font-weight: 600;
   }
   @media (min-width: 40rem) {
-    .admin-page { padding: 2rem 2rem 3rem; }
     .admin-photo-grid { --admin-photo-row-height: 7.2rem; gap: 1rem; }
-  }
-
-  @media (min-width: 64rem) {
-    .admin-page { padding-inline: 3rem; }
   }
 }

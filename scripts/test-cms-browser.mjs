@@ -112,6 +112,7 @@ const React = require("react");
 const { createRoot } = require("react-dom/client");
 const { AdminWorkspace } = require(${JSON.stringify(join(admin, "admin-workspace.tsx"))});
 const { AdminHeader } = require(${JSON.stringify(join(admin, "admin-header.tsx"))});
+const { AdminPageHeading } = require(${JSON.stringify(join(admin, "page-heading.tsx"))});
 const { AdminConfirmBoundary } = require(${JSON.stringify(join(admin, "confirm-provider.tsx"))});
 const { PhotographArchive } = require(${JSON.stringify(join(admin, "photos/photograph-archive.tsx"))});
 const { PhotographEditForm } = require(${JSON.stringify(join(admin, "photos/photograph-edit-form.tsx"))});
@@ -127,10 +128,10 @@ const photo = { id: "fictional-0", filename: "Elliot review photograph.jpg", tit
 const photos = Array.from({ length: 110 }, (_, i) => ({ ...photo, id: "fictional-" + i, filename: "Photograph-" + i + ".jpg", title: i % 3 ? "Study " + i : "", capturedAt: i % 4 ? "2026-11-01" : null, width: i % 3 ? 900 : 600, height: i % 3 ? 600 : 900 }));
 function App() {
   const path = usePathname();
-  if (path.includes("login")) return <AdminConfirmBoundary><AdminHeader anonymous><main className="admin-page"><h1 className="cms-title">Sign in</h1><div className="max-w-sm"><LoginForm /></div></main></AdminHeader></AdminConfirmBoundary>;
+  if (path.includes("login")) return <AdminConfirmBoundary><AdminHeader anonymous><main className="admin-page"><AdminPageHeading title="Sign in" /><div className="mx-auto max-w-sm"><LoginForm /></div></main></AdminHeader></AdminConfirmBoundary>;
   return <AdminConfirmBoundary><AdminWorkspace><main className="admin-page">
-    {path.endsWith("/upload") ? <><h1 className="cms-title mb-6">Upload photograph</h1><UploadForm automaticAlt /></>
-      : path.endsWith("/edit") ? <><h1 className="cms-title mb-6">Edit photograph</h1><div className="grid gap-8 lg:grid-cols-2"><img alt="Selected photograph" src={window.fixtureImage} className="w-full" /><PhotographEditForm photograph={photo} automaticAlt /></div></>
+    {path.endsWith("/upload") ? <><AdminPageHeading title="Upload photograph" /><UploadForm automaticAlt /></>
+      : path.endsWith("/edit") ? <><AdminPageHeading title="Edit photograph" /><div className="grid gap-8 lg:grid-cols-2"><img alt="Selected photograph" src={window.fixtureImage} className="w-full" /><PhotographEditForm photograph={photo} automaticAlt /></div></>
       : <PhotographArchive photographs={photos} automaticAlt />}
   </main></AdminWorkspace></AdminConfirmBoundary>;
 }
@@ -183,6 +184,9 @@ try {
     assert.equal(await page.evaluate(() => document.fonts.check('16px "CMS Text"')), true, "Local Red Hat font loaded");
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `${width}px archive overflow`);
     assert.match(await page.locator(".cms").evaluate(node => getComputedStyle(node).fontFamily), /CMS Text/);
+    assert.equal(await page.locator(".cms-bar").evaluate(node => node.getBoundingClientRect().height), width < 768 ? 60 : 32, "Short navigation labels preserve the shared 60/32px masthead");
+    assert.equal(await page.getByRole("combobox", { name: "Appearance" }).isVisible(), false, "Appearance starts in the closed Account tray");
+    assert.equal(await page.getByRole("button", { name: "Sign out", exact: true }).isVisible(), false);
     await page.getByRole("button", { name: "Select photographs", exact: true }).click();
     await page.getByRole("button", { name: "Select photo", exact: false }).first().focus();
     await page.keyboard.press("Space");
@@ -196,7 +200,11 @@ try {
     await page.getByText("0 selected from this search.", { exact: false }).waitFor();
     assert.ok(page.url().includes("filter=undated"));
     assert.equal(await page.getByRole("button", { name: "Export metadata review sheet" }).isDisabled(), true);
+    await page.getByRole("button", { name: "Account", exact: true }).click();
+    assert.equal(await page.getByRole("button", { name: "Close", exact: true }).getAttribute("aria-expanded"), "true");
     await page.getByRole("combobox", { name: "Appearance" }).selectOption("dark");
+    await page.getByRole("button", { name: "Close", exact: true }).click();
+    assert.equal(await page.getByRole("combobox", { name: "Appearance" }).isVisible(), false);
     assert.equal(await page.locator(".cms").evaluate(node => getComputedStyle(node).backgroundColor), "rgb(0, 0, 0)");
     assert.equal(await page.getByRole("button", { name: "Finish selecting", exact: true }).evaluate(node => getComputedStyle(node).color), "rgb(235, 235, 235)");
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `${width}px selected archive overflow`);
@@ -227,13 +235,18 @@ try {
     await page.getByRole("button", { name: "Upload photograph", exact: true }).click();
     await page.locator(".cms-progress").waitFor();
     for (const link of await page.locator(".cms-nav a").all()) assert.equal(await link.getAttribute("aria-disabled"), "true");
+    await page.getByRole("button", { name: "Account", exact: true }).click();
     assert.equal(await page.getByRole("button", { name: "Sign out", exact: true }).isDisabled(), true);
+    assert.equal(await page.getByRole("link", { name: "View site", exact: true }).count(), 0, "Active upload still removes the leave-site action");
+    await page.getByRole("button", { name: "Close", exact: true }).click();
     await page.evaluate(() => window.fixtureRelease());
     await page.getByText("Fixture upload denied", { exact: true }).waitFor();
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `${width}px upload overflow`);
     if (screenshots) await page.screenshot({ path: join(screenshots, `upload-dark-${width}.png`), fullPage: true });
     await page.goto(`${origin}/admin/login`, { waitUntil: "networkidle" });
+    await page.getByRole("button", { name: "Account", exact: true }).click();
     await page.getByRole("combobox", { name: "Appearance" }).selectOption("light");
+    await page.getByRole("button", { name: "Close", exact: true }).click();
     await page.getByLabel("Email", { exact: true }).fill("fixture@example.invalid");
     await page.getByLabel("Password", { exact: true }).fill("not-a-real-password");
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
@@ -246,7 +259,10 @@ try {
   await page.goto(`${origin}/admin/photos`, { waitUntil: "networkidle" });
   await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, "200% text: no archive overflow");
+  await page.getByRole("button", { name: "Account", exact: true }).click();
   await page.getByRole("combobox", { name: "Appearance" }).selectOption("system");
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, "200% text: no Account tray overflow");
+  await page.getByRole("button", { name: "Close", exact: true }).click();
   await page.emulateMedia({ colorScheme: "dark" });
   assert.equal(await page.locator(".cms").evaluate(node => getComputedStyle(node).backgroundColor), "rgb(0, 0, 0)", "System follows dark preference");
   await page.emulateMedia({ colorScheme: "light" });

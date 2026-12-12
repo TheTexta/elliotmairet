@@ -26,7 +26,7 @@ export function AdminHeader({ uploading = false, canLeave = () => true, anonymou
         {link("/admin/photos", "Photos", !content && !pathname.endsWith("/upload") && !pathname.endsWith("/tools"))}
         {link("/admin/photos/upload", "Upload", pathname.endsWith("/upload"))}
         {link("/admin/content", "Site content", content)}
-        {link("/admin/photos/tools", "Advanced tools", pathname.endsWith("/tools"))}
+        {link("/admin/photos/tools", "Tools", pathname.endsWith("/tools"))}
     </>}>
     <p className="sr-only" role="status">{location}</p>
     {children}

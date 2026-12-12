@@ -1,6 +1,5 @@
 "use client";
 
-import { LogOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 import { signOutAction } from "./actions";
@@ -15,8 +14,7 @@ export function SignOutButton({ disabled = false, onAttempt }: { disabled?: bool
       }
       if (!confirmAdminNavigation("You have unsaved changes or an unfinished operation. Sign out?")) event.preventDefault();
     }}>
-      <Button variant="ghost" className="gap-1 px-2" disabled={disabled} type="submit">
-        <LogOut aria-hidden="true" size={15} strokeWidth={1.8} />
+      <Button variant="link" className="cms-link" disabled={disabled} type="submit">
         <span>Sign out</span>
       </Button>
     </form>

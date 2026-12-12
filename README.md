@@ -59,7 +59,8 @@ Supabase to prerender routes and can fail if the database/schema is unavailable.
   stays visible throughout.
 - Photograph pages are image-only; the footer biography also supplies the homepage
   description. Admin uses the vendored shared CMS workspace, local Red Hat fonts,
-  square-edged monochrome controls and System / Light / Dark appearance. Public
+  ruled section headings, square-edged monochrome controls and System / Light /
+  Dark appearance under **Account**, alongside View site and Sign out. Public
   typography, layout and styles are unchanged.
 - The contact sheet preserves its uncropped, capture-date order and stable lazy
   slots. Explicit selection can include every search match and export a

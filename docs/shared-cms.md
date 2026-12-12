@@ -5,7 +5,7 @@
 Elliot retains its own `/admin` and tailored photographic tools. The shared,
 vendored files under `lib/shared-cms/` supply Workspace navigation, Red Hat Text /
 Display fonts, appearance selection, actions, feedback and upload transfer
-presentation. Site integration does not modify those vendored files.
+presentation. These are pinned copies of the shared 1.1.0 release.
 
 `admin.css` bridges existing shadcn controls to the shared canvas/ink variables.
 Explicit Light/Dark and System appearance also cover Radix confirmations outside
@@ -14,6 +14,22 @@ no Google font request is introduced for the CMS. The public Montserrat font,
 gallery, metadata output, image motion and delivery implementation remain intact.
 The browser preference key is shared across CMS workspaces on the same origin;
 it is a local appearance preference, not an account setting.
+
+### Infrastructure component presentation
+
+The Infrastructure Figma workspace (`QccgILPVCw0Uofge2n2i3e`, nodes `117:645`,
+`133:1005`, `133:1129` and `117:708`) is the shared presentation reference.
+The shared masthead owns its full-width rule, ticks, 16px text inset and responsive
+32/60px navigation. Host pages use the shared `--cms-gutter` (48px desktop / 20px
+mobile / 16px compact), and `AdminPageHeading` applies `cms-heading` to a full-width, centred
+thin-ruled title. Page actions sit below that title instead of squeezing its rules.
+The short **Tools** header label keeps all four links on one mobile navigation row;
+it still opens the existing Advanced tools page.
+
+Open **Account** for View site, Appearance and Sign out. The existing guarded
+sign-out form remains the account slot; anonymous View site and active-upload
+navigation/sign-out restrictions are unchanged. Shared `cms-link` styles the
+sign-out text without introducing a second account menu or another auth path.
 
 ## Everyday photographic work
 
@@ -99,13 +115,15 @@ resources/fonts are permitted; other requests are blocked before dispatch.
 Browser/server cleanup runs in `finally`. No `.env` file is loaded. Optional
 `CMS_TEST_SCREENSHOTS` writes screenshots to an explicitly chosen local directory.
 
-The fixture covers 320/768/1440px, selection/export/filter reset, dirty-navigation
+The fixture covers Account disclosure before appearance/sign-out access,
+320/768/1440px, selection/export/filter reset, dirty-navigation
 denial and failed-save retention, dark portalled confirmations, upload locks,
 login errors, System appearance and 320px/200% text. These are component-level
 checks, not real sign-in, RLS, persistence, upload or WCAG certification.
 
-A production build remains unrun in offline verification: the normal build reads
-the configured Supabase catalogue. No real environment, shared membership RPC,
+A local `npm run build -- --webpack` passed with the Supabase URL pointed at
+an empty loopback catalogue. The normal build reads the configured Supabase
+catalogue. No real environment, shared membership RPC,
 database migration, paid generation, object operation, staging, commit, push or
 deployment is implied by passing these checks.
 
