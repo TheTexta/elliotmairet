@@ -126,7 +126,7 @@ body:has(.cms[data-cms-theme="dark"]) > .admin-ui { color-scheme: dark; }
   .admin-hover-frame {
     position: absolute;
     inset: 0 auto auto 0;
-    z-index: -1;
+    z-index: 1;
     pointer-events: none;
     outline: 1px solid var(--foreground);
     outline-offset: 3px;

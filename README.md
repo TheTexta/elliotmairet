@@ -62,7 +62,7 @@ Supabase to prerender routes and can fail if the database/schema is unavailable.
   ruled section headings, square-edged monochrome controls and System / Light /
   Dark appearance under **Account**, alongside View site and Sign out. The active
   tab labels each main view. A single hover outline glides for 250ms
-  behind the photos; selected photos retain their marks. The footer links to
+  above the photos; selected photos retain their marks. The footer links to
   Dexter Young's portfolio. Public
   typography, layout and styles are unchanged.
 - The contact sheet preserves its uncropped, capture-date order and stable lazy
