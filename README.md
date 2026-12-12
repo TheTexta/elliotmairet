@@ -60,7 +60,10 @@ Supabase to prerender routes and can fail if the database/schema is unavailable.
 - Photograph pages are image-only; the footer biography also supplies the homepage
   description. Admin uses the vendored shared CMS workspace, local Red Hat fonts,
   ruled section headings, square-edged monochrome controls and System / Light /
-  Dark appearance under **Account**, alongside View site and Sign out. Public
+  Dark appearance under **Account**, alongside View site and Sign out. The active
+  Photos tab labels the archive. A single hover outline tracks the contact sheet
+  behind the photos; selected photos retain their marks. The footer links to
+  Dexter Young's portfolio. Public
   typography, layout and styles are unchanged.
 - The contact sheet preserves its uncropped, capture-date order and stable lazy
   slots. Explicit selection can include every search match and export a

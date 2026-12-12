@@ -9,7 +9,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Action, Notice } from "@/lib/shared-cms/react";
-import { AdminPageHeading } from "../page-heading";
 import { matchesPhotograph, type ArchiveFilter } from "./archive-filter";
 import { ARCHIVE_BATCH_SIZE, archiveHref, archiveState, comparePhotographDates, type ArchiveState, type PhotographPreview } from "./archive-state";
 import { PhotographPlaceholder, PhotographThumbnail } from "./photograph-thumbnail";
@@ -50,6 +49,48 @@ export function PhotographArchive({ photographs, automaticAlt = false, notices =
   }), [href, filtered.length]);
 
   useEffect(() => {
+    const grid = galleryRef.current;
+    const frame = grid?.querySelector<HTMLElement>(".admin-hover-frame");
+    if (!grid || !frame) return;
+
+    const hide = () => frame.removeAttribute("data-visible");
+    const position = (photo: HTMLElement) => {
+      const bounds = grid.getBoundingClientRect();
+      const tile = photo.getBoundingClientRect();
+      frame.style.transform = `translate(${tile.left - bounds.left}px, ${tile.top - bounds.top}px)`;
+      frame.style.width = `${tile.width}px`;
+      frame.style.height = `${tile.height}px`;
+      if (!frame.hasAttribute("data-visible")) {
+        // Start the fade at the entry photo, never slide from the previous visit.
+        frame.getBoundingClientRect();
+        frame.setAttribute("data-visible", "");
+      }
+    };
+    function hover(event: PointerEvent) {
+      if (event.pointerType === "touch") return hide();
+      const photo = event.target instanceof Element && event.target.closest<HTMLElement>("a.admin-thumbnail, button.admin-thumbnail");
+      if (photo) position(photo);
+    }
+    const observer = new ResizeObserver(() => {
+      if (!frame.hasAttribute("data-visible")) return;
+      const hovered = grid.querySelector<HTMLElement>(":is(a, button).admin-thumbnail:hover");
+      if (hovered) position(hovered);
+      else hide();
+    });
+    observer.observe(grid);
+    grid.addEventListener("pointerover", hover);
+    grid.addEventListener("pointerleave", hide);
+    grid.addEventListener("pointercancel", hide);
+    return () => {
+      observer.disconnect();
+      hide();
+      grid.removeEventListener("pointerover", hover);
+      grid.removeEventListener("pointerleave", hide);
+      grid.removeEventListener("pointercancel", hide);
+    };
+  }, [href, filtered.length]);
+
+  useEffect(() => {
     const gallery = galleryRef.current;
     if (!hasMore || !gallery) return;
     if (typeof IntersectionObserver !== "function") {
@@ -80,9 +121,10 @@ export function PhotographArchive({ photographs, automaticAlt = false, notices =
   }
   const removed = params.get("removed");
   return <>
-    <AdminPageHeading title="Photos">
+    <h1 className="sr-only">Photos</h1>
+    <div className="mb-6 flex justify-end pt-4">
       <Button asChild><Link prefetch={false} href={`/admin/photos/upload?returnTo=${encodeURIComponent(href)}`} onClick={() => rememberGalleryPosition(href, undefined, visible.length)}><Plus aria-hidden="true" size={15} />Upload photo</Link></Button>
-    </AdminPageHeading>
+    </div>
     <section aria-label="Your photographs" className="min-w-0 space-y-5">
       <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-end">
         <div className="min-w-0 flex-1">
@@ -134,6 +176,7 @@ export function PhotographArchive({ photographs, automaticAlt = false, notices =
       {removed === "done" || removed === "pending" ? <p role="status" className="border border-border p-3 text-sm">Photograph removed from the public archive.{removed === "pending" ? <> File removal is still tracked. <Link href={`${toolsHref}#file-maintenance`} className="underline">Review file maintenance</Link>.</> : null}</p> : null}
       {notices.length ? <div role="status" className="space-y-1 text-sm leading-6">{notices.map(notice => <p key={notice}>{notice}</p>)}<Link prefetch={false} href={toolsHref} className="admin-back-link">Review text and file maintenance</Link></div> : null}
       {visible.length ? <div ref={galleryRef} className="admin-photo-grid" aria-label="Photograph thumbnails">
+        <span className="admin-hover-frame" aria-hidden="true" />
         {/* Reserve every ratio slot so revealing previews cannot reflow rows or grow the page. */}
         {filtered.map((photo, index) => index < visible.length
           ? <PhotographThumbnail key={photo.id} photograph={photo} returnHref={href} renderedCount={visible.length}

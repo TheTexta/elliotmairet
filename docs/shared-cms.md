@@ -5,7 +5,7 @@
 Elliot retains its own `/admin` and tailored photographic tools. The shared,
 vendored files under `lib/shared-cms/` supply Workspace navigation, Red Hat Text /
 Display fonts, appearance selection, actions, feedback and upload transfer
-presentation. These are pinned copies of the shared 1.1.0 release.
+presentation. These are pinned copies of the shared 1.2.0 release.
 
 `admin.css` bridges existing shadcn controls to the shared canvas/ink variables.
 Explicit Light/Dark and System appearance also cover Radix confirmations outside
@@ -23,6 +23,8 @@ The shared masthead owns its full-width rule, ticks, 16px text inset and respons
 32/60px navigation. Host pages use the shared `--cms-gutter` (48px desktop / 20px
 mobile / 16px compact), and `AdminPageHeading` applies `cms-heading` to a full-width, centred
 thin-ruled title. Page actions sit below that title instead of squeezing its rules.
+The archive uses the active Photos tab as its visible title and starts with
+Upload photo. The footer opens Dexter Young's portfolio in a new tab.
 The short **Tools** header label keeps all four links on one mobile navigation row;
 it still opens the existing Advanced tools page.
 
