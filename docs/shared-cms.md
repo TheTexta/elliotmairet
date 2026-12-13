@@ -4,8 +4,10 @@
 
 Elliot retains its own `/admin` and tailored photographic tools. The shared,
 vendored files under `lib/shared-cms/` supply Workspace navigation, Red Hat Text /
-Display fonts, appearance selection, actions, feedback and upload transfer
-presentation. These are pinned copies of the shared 1.2.0 release.
+Display fonts, appearance selection, actions, feedback, upload transfer
+presentation and the `ImageGallery` and `GalleryFilters` components. These
+are pinned copies of the shared 1.3.0 release. Elliot owns the archive URL,
+capture ordering, reveal batches, selection and CSV export.
 
 `admin.css` bridges existing shadcn controls to the shared canvas/ink variables.
 Explicit Light/Dark and System appearance also cover Radix confirmations outside

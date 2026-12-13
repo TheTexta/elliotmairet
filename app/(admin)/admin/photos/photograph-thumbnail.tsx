@@ -2,18 +2,20 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useState, type CSSProperties } from "react";
+import { useState } from "react";
+import { galleryItem } from "@/lib/shared-cms/react";
 import { Check } from "lucide-react";
 import { photographUrl } from "@/lib/photographs/storage";
 import type { PhotographPreview } from "./archive-state";
 import { rememberGalleryPosition } from "./gallery-position";
 
-function thumbnailStyle(photograph: PhotographPreview): CSSProperties {
-  return { aspectRatio: `${photograph.width} / ${photograph.height}`, "--photograph-ratio": photograph.width / photograph.height } as CSSProperties;
+function thumbnailProps({ width, height }: PhotographPreview) {
+  const item = galleryItem(width, height);
+  return { className: `${item.className} cms-thumbnail`, style: item.style };
 }
 
 export function PhotographPlaceholder({ photograph, index }: { photograph: PhotographPreview; index: number }) {
-  return <div aria-hidden="true" data-photograph-index={index} className="admin-thumbnail" style={thumbnailStyle(photograph)} />;
+  return <div aria-hidden="true" data-photograph-index={index} {...thumbnailProps(photograph)} />;
 }
 
 export function PhotographThumbnail({ photograph, returnHref, renderedCount = 48, onFocus, selected, onSelect }: {
@@ -30,10 +32,10 @@ export function PhotographThumbnail({ photograph, returnHref, renderedCount = 48
         loading="lazy" onError={() => setFailed(true)} />}
   </>;
   const props = { id: `photograph-${photograph.id}`, title: photograph.filename,
-    className: "admin-thumbnail", style: thumbnailStyle(photograph), onFocus };
+    ...thumbnailProps(photograph), onFocus };
   if (onSelect) return <button {...props} type="button" aria-pressed={selected}
     aria-label={`Select photo ${photograph.title || photograph.filename} (${photograph.filename}), captured ${photograph.capturedAt || "date unknown"}`}
-    onClick={onSelect}>{preview}<span className="admin-selection-mark" aria-hidden="true">{selected ? <Check size={16} /> : null}</span></button>;
+    onClick={onSelect}>{preview}<span className="cms-gallery-mark" aria-hidden="true">{selected ? <Check size={16} /> : null}</span></button>;
   return <Link {...props} href={`/admin/photos/${photograph.id}/edit?returnTo=${encodeURIComponent(returnHref)}`}
     prefetch={false} aria-label={`Edit photo ${photograph.title || photograph.filename} (${photograph.filename})`}
     onClick={event => {

@@ -33,6 +33,12 @@ function load(file, mocks = {}, globals = {}) {
     require: name => mocks[name] ?? primitives[name] ?? (name === "@/lib/photographs/text" ? text : require(name)), ...globals });
   return exports;
 }
+const shared = load("../../../../lib/shared-cms/react.tsx", {
+  "./core": {}, "./gallery": load("../../../../lib/shared-cms/gallery.ts"),
+});
+Object.assign(primitives["@/lib/shared-cms/react"], {
+  ImageGallery: "image-gallery", GalleryFilters: shared.GalleryFilters, galleryItem: shared.galleryItem,
+});
 const { matchesPhotograph } = load("./archive-filter.ts");
 const archive = load("./archive-state.ts");
 const state = load("./photo-editor-state.ts");
@@ -93,8 +99,8 @@ function archiveHarness(photographs, search = "", observerAvailable = true) {
     requestAnimationFrame: callback => callback(), cancelAnimationFrame() {}, document: { getElementById: id => ({ focus: () => focused.push(id) }) } });
   return { render: automaticAlt => {
     effects = []; tree = h.render(PhotographArchive, { photographs, automaticAlt });
-    const gallery = find(tree, node => node.type === "div" && node.props.ref);
-    if (gallery) gallery.props.ref.current = { querySelectorAll: () => nodes(tree, node => node.type === "photo-placeholder")
+    const gallery = find(tree, node => node.type === "image-gallery");
+    if (gallery) gallery.props.gridRef.current = { querySelectorAll: () => nodes(tree, node => node.type === "photo-placeholder")
       .map(node => ({ dataset: { photographIndex: String(node.props.index) } })) };
     return tree;
   }, writes, focused, observers, observe: () => effects.at(-1)() };
@@ -201,7 +207,7 @@ test("infinite gallery extends one chronological row layout by 48, caps at the c
   assert.equal(thumbnails[0].props.returnHref, "/admin/photos");
   assert.equal(nodes(tree, node => node.type === "form").length, 0);
   assert.equal(find(tree, node => node.props?.["aria-label"] === "Gallery pages"), undefined);
-  assert.equal(nodes(tree, node => node.props?.className === "admin-photo-grid").length, 1);
+  assert.equal(nodes(tree, node => node.type === "image-gallery").length, 1);
   assert.equal(find(tree, node => node.type === "button" && node.props.children === "Load more photographs"), undefined);
   observe(); observers.at(-1).callback([{ isIntersecting: true, target: observers.at(-1).targets[0] }]); tree = render();
   thumbnails = nodes(tree, node => node.type === "photo-thumbnail");
@@ -209,7 +215,7 @@ test("infinite gallery extends one chronological row layout by 48, caps at the c
   assert.equal(thumbnails[95].props.photograph.id, "photo-95");
   assert.equal(thumbnails[0].props.renderedCount, 96);
   assert.equal(nodes(tree, node => node.type === "photo-placeholder").length, 9);
-  assert.equal(nodes(tree, node => node.props?.className === "admin-photo-grid").length, 1);
+  assert.equal(nodes(tree, node => node.type === "image-gallery").length, 1);
   assert.equal(nodes(tree, node => node.props?.className === "admin-masonry").length, 0);
   assert.equal(focused.length, 0);
   observe(); observers.at(-1).callback([{ isIntersecting: true, target: observers.at(-1).targets[0] }]); tree = render();
@@ -301,7 +307,8 @@ test("gallery filter has an explicit label and changes only filter URL state", (
   const h = archiveHarness([photo, { ...photo, id: "missing-photo", description: null }]);
   let tree = h.render();
   const filter = named(tree, "archiveFilter");
-  assert.equal(find(tree, node => node.type === "label" && node.props.children === "Filter photographs").props.htmlFor, filter.props.id);
+  const controls = shared.GalleryFilters(find(tree, node => node.type === shared.GalleryFilters).props);
+  assert.equal(find(controls, node => node.type === "label" && node.props.children === "Filter photographs").props.htmlFor, filter.props.id);
   filter.props.onChange({ target: { value: "missing" } }); tree = h.render();
   assert.equal(h.writes.at(-1), "/admin/photos?filter=missing");
   assert.equal(named(tree, "archiveFilter").props.value, "missing");
@@ -486,8 +493,7 @@ test("thumbnail is an uncropped, lazy, filename-labelled edit link with a failed
   assert.equal(tree.type, "a"); assert.equal(tree.props.prefetch, false);
   assert.match(tree.props["aria-label"], new RegExp(photo.filename));
   assert.equal(tree.props.href, "/admin/photos/photo-a/edit?returnTo=%2Fadmin%2Fphotos%3Fq%3Dtree");
-  assert.equal(tree.props.style.aspectRatio, "1200 / 800");
-  assert.equal(tree.props.style["--photograph-ratio"], 1.5);
+  assert.equal(tree.props.style["--cms-ratio"], 1.5);
   assert.equal(find(tree, node => node.type === "img").props.sizes, "(min-width: 1024px) min(calc(100vw - 6rem), calc(10.8rem * 1.5)), (min-width: 640px) min(calc(100vw - 4rem), calc(10.8rem * 1.5)), min(calc(100vw - 2rem), calc(7.2rem * 1.5))");
   assert.equal(find(tree, node => node.type === "img").props.loading, "lazy");
   assert.equal(find(tree, node => node.type === "img").props.className, "absolute inset-0 h-full w-full object-contain");
@@ -509,8 +515,7 @@ test("justified thumbnail sizing follows each original ratio without changing th
       "./gallery-position": { rememberGalleryPosition() {} },
     });
     const tree = h.render(PhotographThumbnail, { photograph, returnHref: "/admin/photos" });
-    assert.equal(tree.props.style["--photograph-ratio"], width / height);
-    assert.equal(tree.props.style.aspectRatio, `${width} / ${height}`);
+    assert.equal(tree.props.style["--cms-ratio"], width / height);
     const image = find(tree, node => node.type === "img");
     assert.equal(image.props.width, width); assert.equal(image.props.height, height);
     assert.ok(image.props.sizes.includes(`calc(10.8rem * ${width / height})`));

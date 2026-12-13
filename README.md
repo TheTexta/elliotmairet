@@ -65,7 +65,7 @@ Supabase to prerender routes and can fail if the database/schema is unavailable.
   above the photos; selected photos retain their marks. The footer links to
   Dexter Young's portfolio. Public
   typography, layout and styles are unchanged.
-- The contact sheet preserves its uncropped, capture-date order and stable lazy
+- The shared CMS contact sheet preserves uncropped previews, capture-date order and stable lazy
   slots. Explicit selection can include every search match and export a
   spreadsheet-safe metadata preparation CSV; this does not import or save changes.
   A missing-capture-date filter helps organise undated work.
