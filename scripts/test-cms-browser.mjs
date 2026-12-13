@@ -145,9 +145,11 @@ const media = [
 ];
 function App() {
   const path = usePathname();
+  // Synthetic fixture opt-in only. The real app reads a server-only environment switch.
+  const deleteEnabled = new URLSearchParams(location.search).get("deleteEnabled") === "1";
   if (path.includes("login")) return <AdminConfirmBoundary><AdminHeader anonymous><main className="admin-page"><AdminPageHeading title="Sign in" /><div className="mx-auto max-w-sm"><LoginForm /></div></main></AdminHeader></AdminConfirmBoundary>;
   return <AdminConfirmBoundary><AdminWorkspace><main className="admin-page">
-    {path.endsWith("/media") ? <><AdminPageHeading tabTitle title="Media" /><MediaLibrary inventory={location.search.includes("partial") ? { items: media.map(item => ({ ...item, status: item.status === "unused" ? "unknown" : item.status, fingerprint: null })), issues: ["Fixture incomplete registry; removal disabled."] } : { items: media, issues: [] }} /></>
+    {path.endsWith("/media") ? <><AdminPageHeading tabTitle title="Media" /><MediaLibrary {...(deleteEnabled ? { deletionEnabled: true } : {})} inventory={location.search.includes("partial") ? { items: media.map(item => ({ ...item, status: item.status === "unused" ? "unknown" : item.status, fingerprint: null })), issues: ["Fixture incomplete registry; removal disabled."] } : { items: media, issues: [] }} /></>
       : path.endsWith("/upload") ? <><AdminPageHeading tabTitle title="Upload photograph" backHref="/admin/photos" /><UploadForm automaticAlt /></>
       : path.endsWith("/edit") ? <><AdminPageHeading title="Edit photograph" /><div className="grid gap-8 lg:grid-cols-2"><img alt="Selected photograph" src={window.fixtureImage} className="w-full" /><PhotographEditForm photograph={photo} automaticAlt /></div></>
       : <PhotographArchive photographs={photos} automaticAlt />}
@@ -287,6 +289,7 @@ try {
     if (screenshots) await page.screenshot({ path: join(screenshots, `login-light-${width}.png`), fullPage: true });
     await page.goto(`${origin}/admin/media`, { waitUntil: "networkidle" });
     await page.getByRole("heading", { name: "Media", exact: true }).waitFor();
+    await page.getByRole("heading", { name: "Media is inspection-only", exact: true }).waitFor();
     assert.equal(await page.getByRole("link", { name: "Media", exact: true }).getAttribute("aria-current"), "page");
     await page.getByLabel("Find media", { exact: true }).fill("Catalogue");
     await page.getByText("Catalogue photograph.jpg", { exact: true }).click();
@@ -304,6 +307,19 @@ try {
     if (screenshots) await page.screenshot({ path: join(screenshots, `media-legacy-inspect-only-${width}.png`), fullPage: true });
     await page.getByLabel("Filter media", { exact: true }).selectOption("unused");
     assert.equal(await page.getByText("Legacy Supabase upload.jpg", { exact: true }).count(), 0, "Legacy files are not labelled verified unused");
+    await page.getByText("Unused upload.jpg", { exact: true }).click();
+    const inspectedFiles = page.getByRole("region", { name: "Files for Unused upload.jpg", exact: true });
+    await inspectedFiles.getByText("Generated delivery source", { exact: false }).waitFor();
+    assert.equal(await inspectedFiles.locator("li").count(), 2, "Default-off inspection retains the original and derivative manifest");
+    assert.equal(await page.getByRole("button", { name: "Permanently remove", exact: true }).count(), 0, "Default-off component omits deletion controls even for an eligible R2 manifest");
+    assert.equal(await page.getByRole("alertdialog").count(), 0);
+    assert.deepEqual(await page.evaluate(() => window.fixtureWrites), [], "Default-off inspection dispatches nothing");
+    assert.ok(await page.getByRole("link", { name: "Open tracked file maintenance", exact: true }).isVisible());
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `${width}px default-off Media overflow`);
+    if (screenshots) await page.screenshot({ path: join(screenshots, `media-deletion-disabled-${width}.png`), fullPage: true });
+    await page.goto(`${origin}/admin/media?deleteEnabled=1`, { waitUntil: "networkidle" });
+    assert.equal(await page.getByRole("heading", { name: "Media is inspection-only", exact: true }).count(), 0, "Enabled fixture removes the deployment-disabled notice");
+    await page.getByLabel("Filter media", { exact: true }).selectOption("unused");
     await page.getByText("Unused upload.jpg", { exact: true }).click();
     await page.getByRole("button", { name: "Permanently remove", exact: true }).click();
     await page.getByRole("alertdialog").waitFor();
@@ -334,13 +350,13 @@ try {
     await page.getByRole("button", { name: "Close", exact: true }).click();
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `${width}px dark Media overflow`);
     if (screenshots) await page.screenshot({ path: join(screenshots, `media-dark-${width}.png`), fullPage: true });
-    await page.goto(`${origin}/admin/media?partial=1`, { waitUntil: "networkidle" });
+    await page.goto(`${origin}/admin/media?partial=1&deleteEnabled=1`, { waitUntil: "networkidle" });
     await page.getByRole("alert").filter({ hasText: "Inventory checks incomplete" }).waitFor();
     await page.locator("details summary").first().click();
     assert.equal(await page.getByRole("button", { name: "Permanently remove", exact: true }).count(), 0);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `${width}px partial Media overflow`);
     if (screenshots) await page.screenshot({ path: join(screenshots, `media-partial-${width}.png`), fullPage: true });
-    console.log(`${width}px: archive/editor/upload/login and Media search/usage/legacy-inspect-only/confirmation/failure/partial-inventory checks passed`);
+    console.log(`${width}px: archive/editor/upload/login and Media default-off inspection, enabled confirmation/failure, legacy protection and partial-inventory checks passed`);
   }
   await page.setViewportSize({ width: 320, height: 1000 });
   await page.goto(`${origin}/admin/photos`, { waitUntil: "networkidle" });

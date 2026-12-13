@@ -87,6 +87,11 @@ Supabase to prerender routes and can fail if the database/schema is unavailable.
   requires explicit confirmation, a complete fresh inventory, verified ownership,
   no catalogue reference or active upload reservation, and the existing
   provider-aware cleanup guard.
+  **Media deletion is disabled by default:** keep the server-only
+  `CMS_MEDIA_DELETE_ENABLED` unset or `false` for the inspection rollout. The UI
+  remains fully inspectable, and direct removal actions also refuse deletion.
+  Only exact `true` can enable deletion, requiring separate approval; no
+  activation is included in this change. Existing Photos/maintenance actions are separate.
   Media's R2 path binds the review to its account/bucket, conditionally removes
   only reviewed files by ETag and verifies absence before resolving cleanup.
   Legacy Supabase files are inspect-only: Media has no safe version-bound

@@ -59,10 +59,31 @@ delivery source, including partial failures.
 `/admin/media` adds a searchable file/usage inspector to the existing monochrome
 CMS workspace. It lists the configured R2 published and private-staging buckets
 and recursively lists the legacy `elliotmairet` Supabase bucket, including
-unregistered files as **Needs inspection**. It does not scan repository assets
+unregistered R2 files as **Needs inspection** and legacy files as inspect-only.
+It does not scan repository assets
 or external embeds, create new cleanup reservations or publish/withdraw media.
 Private staging stays private: the inspector displays metadata and paths, not
 public preview URLs or signed capabilities.
+
+**Inspection rollout / default-off deletion:** the server-only
+`CMS_MEDIA_DELETE_ENABLED` switch gates only the new Media permanent-removal
+action and its controls. Unset, `false`, empty or malformed values keep deletion
+disabled; only the exact literal `true` enables it. The inspection rollout must
+leave it unset / `false`. This local change does not activate deletion or
+configure production; future enablement requires separate approval and live
+conditional-delete/absence acceptance.
+
+The Media page always reads and displays its complete authorized inventory,
+including search, manifests, file metadata, usage, reservations and separate
+Photos/maintenance links. The default-off UI explains **Media is inspection-only**
+and omits removal controls even for verified-unused R2 records. Only a server
+boolean is passed to the client, never a `NEXT_PUBLIC_*` configuration flag.
+The removal action independently reads the switch after admin authorization
+and before inventory/cleanup calls; forged enablement fields or a stale enabled
+page cannot override the server switch. Disabled requests perform no cleanup
+RPC, object deletion or resolution. This is not a global read-only mode:
+pre-existing Photos withdrawal and File maintenance actions remain unchanged
+and separately available. No database migration or RLS behavior is changed.
 
 The admin-only, read-only `admin_media_registry()` snapshot returns **all**
 catalogue references and cleanup reservations, including published-path
@@ -94,7 +115,7 @@ Catalogue usage and links to the established Photos/maintenance workflows remain
 available. This does not change their authorization, RLS or cleanup behavior.
 
 Opening a record shows exact paths, store, bytes, modified/version metadata, usage
-and cleanup window. **Permanently remove** opens the existing accessible
+and cleanup window. When separately enabled, **Permanently remove** opens the existing accessible
 confirmation dialog, including the original and delivery-source scope and the
 irreversible warning. Cancel dispatches nothing. The server reauthorizes the
 admin, rereads inventory/usage and compares a manifest fingerprint (including the
@@ -174,7 +195,10 @@ compatible if the Media UI is rolled back; no data or old functions are removed.
 The conservative guard can remain in place on app rollback.
 Offline `test:admin` exercises classification, incomplete/stale evidence,
 provider mismatch, pagination, account/bucket drift, conditional-delete races,
-absence verification and mocked derivative cleanup. `test:cms-browser`
+absence verification, default-off/forged-switch rejection, full inspection in both
+switch states and mocked derivative cleanup. `test:cms-browser` checks the
+default-off inspection UI plus explicit synthetic enabled fixtures; its query
+opt-in is fixture-only, not an application configuration route. It
 uses synthetic records/actions and blocks external requests; no real file
 removal, database migration or data-dependent production build is a local gate.
 

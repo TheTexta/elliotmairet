@@ -28,6 +28,7 @@ exceptions are in [`dependency-updates.md`](dependency-updates.md).
 | `NEXT_PUBLIC_SUPABASE_URL` | Supabase API origin; set explicitly for the intended environment. |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Required public client key. Legacy `NEXT_PUBLIC_SUPABASE_ANON_KEY` is also accepted. |
 | `CMS_ACCESS_MODE` | Server-only: unset / `legacy` preserves existing access; optional `shadow` compares shared `elliot` membership after verified Auth, without changing legacy decisions. Shared cutover is blocked pending Elliot-specific RLS/RPC review. See [CMS integration](shared-cms.md). |
+| `CMS_MEDIA_DELETE_ENABLED` | Server-only, default off. Keep unset / `false` for Media inspection rollout. Only exact `true` enables the new guarded Media deletion action/UI, requiring separate approval. Inspection and existing Photos/maintenance actions are unaffected. See [Media inventory](photograph-storage.md#media-inventory). |
 | `NEXT_PUBLIC_CLOUDFLARE_R2_PUBLIC_URL` | HTTPS published-image base, including the project prefix, e.g. `https://images.dextery.dev/elliotmairet`. |
 | `NEXT_PUBLIC_CLOUDFLARE_R2_MEDIA_URL` | Example/compatibility media base; present in the template but not currently read by application code. |
 | `CLOUDFLARE_S3_API_ENDPOINT` | Server-only R2 HTTPS origin, without a path, query or embedded credentials. |

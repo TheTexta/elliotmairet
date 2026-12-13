@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { unstable_rethrow } from "next/navigation";
 import { invalidatePhotographsAndPalettes } from "@/lib/cache-invalidation";
+import { isMediaDeletionEnabled } from "@/lib/media/config";
 import { cleanupReviewedR2Media, readMediaInventory } from "@/lib/media/server";
 import { requireAdmin } from "@/lib/supabase/admin";
 import type { AdminActionState } from "../actions";
@@ -14,6 +15,9 @@ export async function removeUnusedMediaAction(
   formData: FormData,
 ): Promise<AdminActionState> {
   const { supabase } = await requireAdmin();
+  if (!isMediaDeletionEnabled()) {
+    return { error: "Permanent Media file deletion is disabled for this deployment. Inspection is still available. No removal was attempted." };
+  }
   if (typeof id !== "string" || typeof fingerprint !== "string" || !(formData instanceof FormData)
     || !/^[a-f0-9]{64}$/.test(id) || !/^[a-f0-9]{64}$/.test(fingerprint)
     || formData.get("confirmation") !== "permanently-remove") {

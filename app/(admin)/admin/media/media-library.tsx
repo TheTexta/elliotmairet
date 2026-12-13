@@ -40,7 +40,7 @@ function RemoveMediaButton({ item }: { item: MediaItem }) {
   </div>;
 }
 
-function InspectMedia({ item }: { item: MediaItem }) {
+function InspectMedia({ item, deletionEnabled }: { item: MediaItem; deletionEnabled: boolean }) {
   return <details className="min-w-0 border-t border-border py-4">
     <summary className="flex min-h-11 cursor-pointer flex-col justify-center gap-1 py-2 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
       <span className="min-w-0 wrap-anywhere text-base font-medium">{item.filename}</span>
@@ -63,13 +63,15 @@ function InspectMedia({ item }: { item: MediaItem }) {
         <ul className="mt-2">{item.references.map(photo => <li key={photo.id}><Link prefetch={false} className="admin-back-link wrap-anywhere" href={`/admin/photos/${photo.id}/edit`}>Inspect / withdraw {photo.filename} in Photos</Link></li>)}</ul>
       </section> : null}
       {item.job ? <p className="wrap-anywhere text-sm leading-6">Tracked {item.job.operation} · Safety window ends {item.job.not_before}. Provider: {item.job.storage_provider}.</p> : null}
-      {item.store !== "supabase" && item.job?.storage_provider === "r2" && item.status === "unused" && item.fingerprint ? <RemoveMediaButton item={item} /> : null}
+      {item.store !== "supabase" && item.job?.storage_provider === "r2" && item.status === "unused" && item.fingerprint
+        ? deletionEnabled ? <RemoveMediaButton item={item} /> : <p className="text-sm leading-6">Permanent file deletion is disabled for this deployment.</p>
+        : null}
       {item.job ? <Link prefetch={false} className="admin-back-link" href="/admin/photos/tools#file-maintenance">Open tracked file maintenance</Link> : null}
     </div>
   </details>;
 }
 
-export function MediaLibrary({ inventory }: { inventory: MediaInventory }) {
+export function MediaLibrary({ inventory, deletionEnabled = false }: { inventory: MediaInventory; deletionEnabled?: boolean }) {
   const router = useRouter();
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("all");
@@ -78,12 +80,16 @@ export function MediaLibrary({ inventory }: { inventory: MediaInventory }) {
   const matches = inventory.items.filter(item => (status === "all" || item.status === status)
     && [item.filename, item.path, item.store, ...item.files.map(file => file.path)].some(value => value.toLocaleLowerCase().includes(query)));
   return <div className="max-w-5xl">
-    <p className="max-w-prose text-sm leading-6">Inspect editor-managed uploads, legacy copies and generated delivery sources. Only verified unused R2 files can be permanently removed. Legacy Supabase files are inspect-only. Repository assets and external embeds are not included.</p>
+    <p className="max-w-prose text-sm leading-6">Inspect editor-managed uploads, legacy copies and generated delivery sources. {deletionEnabled ? "Only verified unused R2 files can be permanently removed." : "This deployment supports Media inspection only."} Legacy Supabase files are inspect-only. Repository assets and external embeds are not included.</p>
     <div className="my-4 flex flex-wrap items-center gap-4">
       <Button type="button" variant="outline" onClick={() => startRefresh(() => router.refresh())} disabled={refreshing}>{refreshing ? "Refreshing…" : "Refresh inventory"}</Button>
       <Link prefetch={false} className="admin-back-link" href="/admin/photos">Catalogue withdrawal → Photos</Link>
       <Link prefetch={false} className="admin-back-link" href="/admin/photos/tools#file-maintenance">Cleanup queue → File maintenance</Link>
     </div>
+    {!deletionEnabled ? <section className="my-6 border border-border p-4" aria-label="Media deletion disabled">
+      <h2 className="text-base font-medium">Media is inspection-only</h2>
+      <p className="mt-2 max-w-prose text-sm leading-6">Permanent file deletion is disabled for this deployment. Files, usage and tracked cleanup remain available to inspect. Photos and File maintenance are separate existing workflows.</p>
+    </section> : null}
     {inventory.issues.length ? <div className="my-6 border border-border p-4" role="alert">
       <h2 className="text-base font-medium">Inventory checks incomplete — removal disabled</h2>
       <ul className="mt-2 list-disc space-y-1 pl-5 text-sm leading-6">{inventory.issues.map(issue => <li key={issue}>{issue}</li>)}</ul>
@@ -96,7 +102,7 @@ export function MediaLibrary({ inventory }: { inventory: MediaInventory }) {
       </NativeSelect></div>
     </div>
     <p className="mb-4 text-sm" role="status">{matches.length} of {inventory.items.length} media records. Open a record to inspect its files and usage.</p>
-    {matches.length ? matches.map(item => <InspectMedia key={`${item.id}:${item.fingerprint}`} item={item} />)
+    {matches.length ? matches.map(item => <InspectMedia key={`${item.id}:${item.fingerprint}`} item={item} deletionEnabled={deletionEnabled} />)
       : <p className="border-t border-border py-6 text-sm leading-6">{inventory.items.length ? "No media matches this search. Try another filename or filter." : inventory.issues.length ? "No records could be verified yet." : "No editor-managed uploads or stored files were found."}</p>}
   </div>;
 }
