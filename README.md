@@ -86,6 +86,8 @@ Supabase to prerender routes and can fail if the database/schema is unavailable.
   manifests, catalogue usage and tracked cleanup. Explicit permanent removal
   requires a complete fresh inventory, verified ownership, no catalogue reference
   or active upload reservation, and the existing provider-aware cleanup guard.
+  Media's R2 path binds the review to its account/bucket, conditionally removes
+  only reviewed files by ETag and verifies absence before resolving cleanup.
   Unknown files remain inspect-only; catalogue withdrawal and queue maintenance
   stay separate. See [Media safety and rollout](docs/photograph-storage.md#media-inventory).
 

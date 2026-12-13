@@ -2,7 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { unstable_rethrow } from "next/navigation";
-import { readMediaInventory } from "@/lib/media/server";
+import { invalidatePhotographsAndPalettes } from "@/lib/cache-invalidation";
+import { cleanupReviewedR2Media, readMediaInventory } from "@/lib/media/server";
 import { requireAdmin } from "@/lib/supabase/admin";
 import { retryStorageCleanupAction, type AdminActionState } from "../actions";
 
@@ -25,8 +26,17 @@ export async function removeUnusedMediaAction(
     return { error: "File ownership, usage or contents changed or could not be verified. Refresh Media and inspect it again. No removal was attempted." };
   }
   try {
-    // Reuse the database reservation and provider-aware derivative cleanup.
-    const result = await retryStorageCleanupAction(item.path, {}, item.job.storage_provider);
+    let result: AdminActionState;
+    if (item.job.storage_provider === "r2") {
+      // No manifest/mode argument is exposed on either callable action.
+      await cleanupReviewedR2Media(supabase, item);
+      invalidatePhotographsAndPalettes();
+      revalidatePath("/admin/photos");
+      result = { message: "Unused file removed." };
+    } else {
+      // Preserve the authenticated Supabase/RLS cleanup path and provider pin.
+      result = await retryStorageCleanupAction(item.path, {}, "supabase");
+    }
     revalidatePath("/admin/media");
     revalidatePath("/admin/photos/tools");
     return result;

@@ -87,22 +87,68 @@ and cleanup window. **Permanently remove** opens the existing accessible
 confirmation dialog, including the original and delivery-source scope and the
 irreversible warning. Cancel dispatches nothing. The server reauthorizes the
 admin, rereads inventory/usage and compares a manifest fingerprint (including the
-reservation and file versions); stale or incomplete evidence refuses removal.
-It then uses the existing `begin_storage_cleanup_job` guard and provider-aware
-retry. The atomic registry migration conservatively extends that same RPC to
+reservation, file versions and an opaque R2 account-endpoint/bucket/store scope);
+stale or incomplete evidence refuses removal. An account or bucket switch
+invalidates even an empty review with otherwise identical paths and ETags.
+It then uses the existing `begin_storage_cleanup_job` guard. The atomic registry
+migration conservatively extends that same RPC to
 recheck same-photograph catalogue use, deterministic delivery-source references
 and related upload windows, keeping its provider-returning contract. The returned
-provider must match the newly inspected provider. R2 cleanup
-removes the deterministic delivery source before the original; partial failures
-retain the existing job. There is no automatic retry or cross-provider deletion.
+provider must match the newly inspected provider.
+
+**Reviewed R2 removal** is a separate server-only helper, not a manifest/mode
+parameter on the callable maintenance action. The Media action still accepts
+only the record ID, fingerprint, previous action state and explicit confirmation;
+client-supplied manifests (including extra form fields/arguments) cannot set its
+paths, provider, ETags or target. Only its fresh server-derived item reaches
+cleanup. Failure never falls back to the broader maintenance helper.
+
+The helper constructs a client pinned to the reviewed account endpoint and
+bucket instead of reusing a possibly differently configured cached client.
+Before any delete it HEAD-checks the whole expected key set: staged original
+only, or published original plus its deterministic delivery-source key. Reviewed
+files must still match their exact ETag, byte length and modification time;
+keys absent at review must still be absent. Unexpected new/missing/changed files
+block removal. Each reviewed present file is checked again immediately before
+its `DeleteObject` request, which includes the exact reviewed **IfMatch ETag**.
+Only those reviewed keys receive DELETE, delivery source before original.
+An empty review issues no DELETE. Before resolving the reservation, both expected
+published keys (or the staged key) must return HEAD **404** object-not-found
+responses (`NotFound` / `NoSuchKey`); `NoSuchBucket` and unclassified errors are
+not accepted.
+Access/transport errors, a successful DELETE with an object still present, or
+a newly appearing file are not absence evidence.
+
+Precondition failures, unsupported conditional deletion, partial/uncertain writes,
+target changes and failed absence verification retain the job for a fresh
+inspection and explicit confirmation. There is no unconditional-delete fallback,
+SDK automatic deletion retry (`maxAttempts: 1`) or cross-provider deletion.
+Supabase Media keeps the existing authenticated, provider-pinned removal path
+and Storage RLS; it does not inherit R2 permissions or conditional-delete claims.
 Cloudflare transformation/cache expiry remains the existing delivery policy, not
 an immediate global cache purge.
+
+**Limits:** HEAD, conditional DELETE and database resolution are not one atomic
+transaction. ETags are opaque preconditions, not cryptographic checksums or
+version IDs: an identical-ETag rewrite cannot always be distinguished, and an
+external writer could recreate a key after final verification. Initially absent
+keys are never sent to DELETE; disappearance between a final HEAD and its
+conditional request still follows the provider's conditional-delete semantics.
+Supabase's existing removal API has no equivalent ETag precondition here, so its
+post-inventory replacement race is not eliminated by this R2-only hardening.
+Offline mocks prove the application's request/guard ordering, not that a live
+R2 endpoint honours `IfMatch`. That capability and real-store absence acceptance
+need separate approval; an explicit API rejection fails closed.
 
 Use **Catalogue withdrawal → Photos** to review public withdrawal consequences;
 Media never treats a published photograph or its rollback copy as unused.
 **Cleanup queue → File maintenance** retains the established recovery workflow,
 now also requiring an explicit irreversible-removal confirmation. A Media
 inspection failure is not permission to bypass the queue's reservation guard.
+Maintenance and Photos withdrawal deliberately retain their established
+provider-aware, idempotent original/delivery-source cleanup workflows and admin
+checks. They are not the version-bound Media path and are never used as its R2
+fallback.
 
 **Local implementation only, not a rollout:** migration
 `20261212000000_admin_media_registry.sql` adds the read-only registry snapshot and
@@ -114,7 +160,8 @@ service-role key or public staging access is needed. Existing routes/RPCs remain
 compatible if the Media UI is rolled back; no data or old functions are removed.
 The conservative guard can remain in place on app rollback.
 Offline `test:admin` exercises classification, incomplete/stale evidence,
-provider mismatch, pagination and mocked derivative cleanup. `test:cms-browser`
+provider mismatch, pagination, account/bucket drift, conditional-delete races,
+absence verification and mocked derivative cleanup. `test:cms-browser`
 uses synthetic records/actions and blocks external requests; no real file
 removal, database migration or data-dependent production build is a local gate.
 

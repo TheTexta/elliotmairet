@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 
 export type MediaStore = "r2-published" | "r2-staging" | "supabase";
+export type MediaR2Scopes = Record<Exclude<MediaStore, "supabase">, string>;
 export type MediaObject = {
   store: MediaStore;
   path: string;
@@ -29,6 +30,7 @@ export type MediaItem = {
   reason: string;
   job: MediaJob | null;
   fingerprint: string | null;
+  r2Scope: string | null;
 };
 export type MediaInventory = { items: MediaItem[]; issues: string[] };
 
@@ -79,7 +81,10 @@ function idFor(store: MediaStore, path: string) {
   return createHash("sha256").update(`${store}\0${path}`).digest("hex");
 }
 
-export function buildMediaInventory(registry: MediaRegistry, objects: MediaObject[], issues: string[] = [], now = Date.now()): MediaInventory {
+export function buildMediaInventory(
+  registry: MediaRegistry, objects: MediaObject[], issues: string[] = [],
+  r2Scopes: Partial<MediaR2Scopes> = {}, now = Date.now(),
+): MediaInventory {
   const problems = [...issues];
   const files = new Map<string, MediaObject>();
   for (const object of objects) {
@@ -121,17 +126,19 @@ export function buildMediaInventory(registry: MediaRegistry, objects: MediaObjec
     const ownership = job && !root.path.startsWith("__image-sources/")
       && (!canonicalId || canonicalId.toLowerCase() === job.photograph_id.toLowerCase())
       && (root.store !== "r2-staging" || Boolean(canonicalId));
+    const r2Scope = root.store === "supabase" ? null : r2Scopes[root.store] ?? null;
+    const targetVerified = root.store === "supabase" || (typeof r2Scope === "string" && /^[a-f0-9]{64}$/.test(r2Scope));
     const status = references.length ? "referenced" : active ? "waiting"
-      : !problems.length && ownership ? "unused" : "unknown";
+      : !problems.length && ownership && targetVerified ? "unused" : "unknown";
     const reason = references.length ? "Used by a catalogue photograph. Withdraw it in Photos, not Media."
       : active ? "An upload safety window is still active. No files can be removed."
         : problems.length ? "Inventory or usage checks are incomplete. Refresh before removing anything."
-          : !ownership ? "Editor ownership and cleanup coverage could not be verified. No removal is available."
+          : !ownership || !targetVerified ? "Editor ownership, storage target and cleanup coverage could not be verified. No removal is available."
             : "No catalogue use or active upload reservation. Tracked cleanup covers the files below.";
     items.push({
       id, ...root, filename: references[0]?.filename ?? root.path.split("/").at(-1)!, files: ownedFiles,
-      references, status, reason, job,
-      fingerprint: status === "unused" ? createHash("sha256").update(JSON.stringify({ root, files: ownedFiles, job })).digest("hex") : null,
+      references, status, reason, job, r2Scope,
+      fingerprint: status === "unused" ? createHash("sha256").update(JSON.stringify({ root, files: ownedFiles, job, r2Scope })).digest("hex") : null,
     });
   }
   // Unattached derivatives and other unexpected objects remain visible, never deletable.
@@ -140,7 +147,7 @@ export function buildMediaInventory(registry: MediaRegistry, objects: MediaObjec
       id, store: file.store, path: file.path, filename: file.path.split("/").at(-1)!, files: [file],
       references: registry.photographs.filter(photo => photo.storage_path === file.path),
       status: "unknown", reason: "This delivery file has no verified original/cleanup owner. No removal is available.",
-      job: null, fingerprint: null,
+      job: null, fingerprint: null, r2Scope: null,
     });
   }
   return { items: items.sort((a, b) => a.path.localeCompare(b.path) || a.store.localeCompare(b.store)), issues: [...new Set(problems)] };
