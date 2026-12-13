@@ -76,11 +76,22 @@ available records partial. Counts are media records, not necessarily file counts
 Every catalogue reference protects its original, deterministic R2 delivery source,
 legacy copies at the same path and same-photograph staging reservations. Catalogue
 presence also protects media used by the catalogue-bound automatic-text jobs.
-Any related future upload safety window blocks removal. An original is eligible
+Any related future upload safety window blocks removal. An R2 original is eligible
 only with an existing provider-matched cleanup reservation and verified ownership;
 canonical upload IDs must match the reservation's photograph ID. Unattached
 derivatives and files without ownership/cleanup evidence remain inspect-only.
-Missing objects retain their reservation for idempotent cleanup resolution.
+Missing R2 objects retain their reservation for cleanup resolution only after
+verified absence; missing legacy Supabase records remain inspect-only.
+
+**Legacy Supabase files are inspect-only in Media**, including owned files with
+expired cleanup reservations, unregistered files and reservations whose objects
+are no longer listed. Supabase's established removal path has no version
+precondition or absence verification, so it does not meet Media's verified-unused
+deletion contract. No removal fingerprint or control is issued for legacy files.
+The Media action also rejects them independently of the UI status/fingerprint,
+including stale or forged requests, before any cleanup RPC or object operation.
+Catalogue usage and links to the established Photos/maintenance workflows remain
+available. This does not change their authorization, RLS or cleanup behavior.
 
 Opening a record shows exact paths, store, bytes, modified/version metadata, usage
 and cleanup window. **Permanently remove** opens the existing accessible
@@ -123,8 +134,9 @@ Precondition failures, unsupported conditional deletion, partial/uncertain write
 target changes and failed absence verification retain the job for a fresh
 inspection and explicit confirmation. There is no unconditional-delete fallback,
 SDK automatic deletion retry (`maxAttempts: 1`) or cross-provider deletion.
-Supabase Media keeps the existing authenticated, provider-pinned removal path
-and Storage RLS; it does not inherit R2 permissions or conditional-delete claims.
+Media never calls the unconditional Supabase removal path or the maintenance
+action. Supabase's existing authenticated Photos and maintenance paths and
+Storage RLS remain unchanged.
 Cloudflare transformation/cache expiry remains the existing delivery policy, not
 an immediate global cache purge.
 
@@ -134,8 +146,9 @@ version IDs: an identical-ETag rewrite cannot always be distinguished, and an
 external writer could recreate a key after final verification. Initially absent
 keys are never sent to DELETE; disappearance between a final HEAD and its
 conditional request still follows the provider's conditional-delete semantics.
-Supabase's existing removal API has no equivalent ETag precondition here, so its
-post-inventory replacement race is not eliminated by this R2-only hardening.
+Supabase's existing removal API has no equivalent ETag precondition here.
+Its established Photos/maintenance workflows retain their existing limitations;
+they are deliberately not exposed as verified-unused removal through Media.
 Offline mocks prove the application's request/guard ordering, not that a live
 R2 endpoint honours `IfMatch`. That capability and real-store absence acceptance
 need separate approval; an explicit API rejection fails closed.

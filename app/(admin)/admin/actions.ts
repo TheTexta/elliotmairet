@@ -306,9 +306,9 @@ export async function deletePhotographAction(id: string): Promise<AdminActionSta
 
 export async function retryStorageCleanupAction(
   storagePath: string,
-  // Preserve the existing previous-state argument; Media additionally pins the provider.
+  // Preserve the previous-state argument used by maintenance forms.
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   _previousState: AdminActionState,
-  expectedProvider?: "r2" | "supabase",
 ): Promise<AdminActionState> {
   if (typeof storagePath !== "string") {
     return { error: "This file could not be identified. Refresh the page and try again." };
@@ -329,10 +329,6 @@ export async function retryStorageCleanupAction(
 
   if (cleanupProvider !== "r2" && cleanupProvider !== "supabase") {
     return { error: "This file isn't ready to remove. Refresh the page to see its current status." };
-  }
-
-  if (expectedProvider && cleanupProvider !== expectedProvider) {
-    return { error: "The storage provider changed. Refresh Media and inspect this file again. No file removal was attempted." };
   }
 
   let cleanupError: Error | null = null;

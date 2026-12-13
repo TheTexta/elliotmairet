@@ -133,10 +133,18 @@ test("manual cleanup also fails closed on a null or legacy readiness response", 
   }
 });
 
-test("Media cleanup refuses a provider that differs from the freshly inspected manifest", async () => {
-  const h = harness({ ready: "supabase" });
-  assert.match((await h.retryStorageCleanupAction(storagePath, {}, "r2")).error, /provider changed.*No file removal was attempted/);
-  assert.deepEqual(h.calls.map(([name]) => name), ["auth", "begin_storage_cleanup_job"]);
+test("established maintenance keeps its two-argument action and uses only the verified RPC provider", async () => {
+  for (const ready of ["r2", "supabase"]) {
+    const h = harness({ ready, provider: ready === "r2" ? "supabase" : "r2" });
+    assert.equal(h.retryStorageCleanupAction.length, 2);
+    assert.match((await h.retryStorageCleanupAction(storagePath, {})).message, /Unused file removed/);
+    assert.deepEqual(h.calls.map(([name]) => name), [
+      "auth", "begin_storage_cleanup_job", ready === "r2" ? "retry-r2" : "delete-supabase", "resolve_storage_cleanup_job",
+    ]);
+  }
+  const denied = harness({ denied: true });
+  await assert.rejects(denied.retryStorageCleanupAction(storagePath, {}), /Denied/);
+  assert.deepEqual(denied.calls, [["auth"]]);
 });
 
 test("cleanup failure and resolution logs retain safe codes without raw paths or error text", async () => {

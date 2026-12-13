@@ -140,7 +140,8 @@ const media = [
   { id: "1".repeat(64), store: "r2-published", path: mediaFile.path, filename: "Unused upload.jpg", files: [mediaFile, { ...mediaFile, path: "__image-sources/" + "a".repeat(64) + ".webp" }], references: [], status: "unused", reason: "No catalogue use or active upload reservation. Tracked cleanup covers both files.", job: mediaJob, fingerprint: "a".repeat(64) },
   { id: "2".repeat(64), store: "r2-published", path: "uploads/catalogue.jpg", filename: "Catalogue photograph.jpg", files: [{ ...mediaFile, path: "uploads/catalogue.jpg" }], references: [{ id: "fictional-0", filename: "Catalogue photograph.jpg" }], status: "referenced", reason: "Used by a catalogue photograph.", job: null, fingerprint: null },
   { id: "3".repeat(64), store: "r2-staging", path: "staging/recent.jpg", filename: "Active upload.jpg", files: [{ ...mediaFile, path: "staging/recent.jpg", store: "r2-staging" }], references: [], status: "waiting", reason: "An upload safety window is still active.", job: { ...mediaJob, not_before: "2099-01-01T00:00:00Z" }, fingerprint: null },
-  { id: "4".repeat(64), store: "r2-published", path: "__image-sources/" + "f".repeat(64) + ".webp", filename: "Unowned-" + "long-name-".repeat(20) + ".webp", files: [{ ...mediaFile, path: "__image-sources/" + "f".repeat(64) + ".webp" }], references: [], status: "unknown", reason: "Editor ownership could not be verified.", job: null, fingerprint: null }
+  { id: "4".repeat(64), store: "r2-published", path: "__image-sources/" + "f".repeat(64) + ".webp", filename: "Unowned-" + "long-name-".repeat(20) + ".webp", files: [{ ...mediaFile, path: "__image-sources/" + "f".repeat(64) + ".webp" }], references: [], status: "unknown", reason: "Editor ownership could not be verified.", job: null, fingerprint: null },
+  { id: "5".repeat(64), store: "supabase", path: "uploads/fictional-legacy.jpg", filename: "Legacy Supabase upload.jpg", files: [{ ...mediaFile, store: "supabase", path: "uploads/fictional-legacy.jpg" }], references: [], status: "inspect-only", reason: "Legacy Supabase files are inspect-only in Media because version-conditional removal and verified absence are unavailable. Photos and File maintenance remain separate workflows.", job: { ...mediaJob, storage_provider: "supabase", storage_path: "uploads/fictional-legacy.jpg" }, fingerprint: null }
 ];
 function App() {
   const path = usePathname();
@@ -292,7 +293,17 @@ try {
     assert.equal(await page.getByRole("button", { name: "Permanently remove", exact: true }).count(), 0);
     assert.ok(await page.getByRole("link", { name: "Inspect / withdraw Catalogue photograph.jpg in Photos" }).isVisible());
     await page.getByLabel("Find media", { exact: true }).fill("");
+    await page.getByLabel("Filter media", { exact: true }).selectOption("inspect-only");
+    await page.getByText("Legacy Supabase upload.jpg", { exact: true }).click();
+    await page.getByText("Legacy Supabase files are inspect-only in Media because version-conditional removal and verified absence are unavailable.", { exact: false }).waitFor();
+    assert.equal(await page.locator("details").count(), 1, "Legacy files remain searchable/inspectable");
+    assert.equal(await page.getByRole("button", { name: "Permanently remove", exact: true }).count(), 0, "Legacy Media has no removal control");
+    assert.ok(await page.getByRole("link", { name: "Open tracked file maintenance", exact: true }).isVisible(), "Established maintenance remains a separate link");
+    assert.deepEqual(await page.evaluate(() => window.fixtureWrites), [], "Inspecting legacy Media dispatches nothing");
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `${width}px legacy Media overflow`);
+    if (screenshots) await page.screenshot({ path: join(screenshots, `media-legacy-inspect-only-${width}.png`), fullPage: true });
     await page.getByLabel("Filter media", { exact: true }).selectOption("unused");
+    assert.equal(await page.getByText("Legacy Supabase upload.jpg", { exact: true }).count(), 0, "Legacy files are not labelled verified unused");
     await page.getByText("Unused upload.jpg", { exact: true }).click();
     await page.getByRole("button", { name: "Permanently remove", exact: true }).click();
     await page.getByRole("alertdialog").waitFor();
@@ -329,7 +340,7 @@ try {
     assert.equal(await page.getByRole("button", { name: "Permanently remove", exact: true }).count(), 0);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `${width}px partial Media overflow`);
     if (screenshots) await page.screenshot({ path: join(screenshots, `media-partial-${width}.png`), fullPage: true });
-    console.log(`${width}px: archive/editor/upload/login and Media search/usage/confirmation/failure/partial-inventory checks passed`);
+    console.log(`${width}px: archive/editor/upload/login and Media search/usage/legacy-inspect-only/confirmation/failure/partial-inventory checks passed`);
   }
   await page.setViewportSize({ width: 320, height: 1000 });
   await page.goto(`${origin}/admin/photos`, { waitUntil: "networkidle" });

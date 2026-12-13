@@ -13,7 +13,7 @@ import { useAdminConfirm } from "../confirm-provider";
 import { removeUnusedMediaAction } from "./actions";
 
 const storeLabels = { "r2-published": "R2 · published store", "r2-staging": "R2 · private staging", supabase: "Supabase · legacy store" };
-const statusLabels = { referenced: "In use", waiting: "Upload safety window", unused: "Verified unused", unknown: "Needs inspection" };
+const statusLabels = { referenced: "In use", waiting: "Upload safety window", unused: "Verified unused", unknown: "Needs inspection", "inspect-only": "Inspect only" };
 function formatBytes(bytes: number) {
   return bytes < 1024 ? `${bytes} B` : bytes < 1024 ** 2 ? `${(bytes / 1024).toFixed(1)} KiB` : `${(bytes / 1024 ** 2).toFixed(1)} MiB`;
 }
@@ -63,7 +63,7 @@ function InspectMedia({ item }: { item: MediaItem }) {
         <ul className="mt-2">{item.references.map(photo => <li key={photo.id}><Link prefetch={false} className="admin-back-link wrap-anywhere" href={`/admin/photos/${photo.id}/edit`}>Inspect / withdraw {photo.filename} in Photos</Link></li>)}</ul>
       </section> : null}
       {item.job ? <p className="wrap-anywhere text-sm leading-6">Tracked {item.job.operation} · Safety window ends {item.job.not_before}. Provider: {item.job.storage_provider}.</p> : null}
-      {item.status === "unused" && item.fingerprint ? <RemoveMediaButton item={item} /> : null}
+      {item.store !== "supabase" && item.job?.storage_provider === "r2" && item.status === "unused" && item.fingerprint ? <RemoveMediaButton item={item} /> : null}
       {item.job ? <Link prefetch={false} className="admin-back-link" href="/admin/photos/tools#file-maintenance">Open tracked file maintenance</Link> : null}
     </div>
   </details>;
@@ -78,7 +78,7 @@ export function MediaLibrary({ inventory }: { inventory: MediaInventory }) {
   const matches = inventory.items.filter(item => (status === "all" || item.status === status)
     && [item.filename, item.path, item.store, ...item.files.map(file => file.path)].some(value => value.toLocaleLowerCase().includes(query)));
   return <div className="max-w-5xl">
-    <p className="max-w-prose text-sm leading-6">Inspect editor-managed uploads, legacy copies and generated delivery sources. Only verified unused files can be permanently removed. Repository assets and external embeds are not included.</p>
+    <p className="max-w-prose text-sm leading-6">Inspect editor-managed uploads, legacy copies and generated delivery sources. Only verified unused R2 files can be permanently removed. Legacy Supabase files are inspect-only. Repository assets and external embeds are not included.</p>
     <div className="my-4 flex flex-wrap items-center gap-4">
       <Button type="button" variant="outline" onClick={() => startRefresh(() => router.refresh())} disabled={refreshing}>{refreshing ? "Refreshing…" : "Refresh inventory"}</Button>
       <Link prefetch={false} className="admin-back-link" href="/admin/photos">Catalogue withdrawal → Photos</Link>

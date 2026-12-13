@@ -83,12 +83,15 @@ Supabase to prerender routes and can fail if the database/schema is unavailable.
   collection memberships or original-image replacement.
 - **Media** (`/admin/media`) reconciles editor-owned R2 originals, private staging,
   generated delivery sources and legacy Supabase files. Search and inspect file
-  manifests, catalogue usage and tracked cleanup. Explicit permanent removal
-  requires a complete fresh inventory, verified ownership, no catalogue reference
-  or active upload reservation, and the existing provider-aware cleanup guard.
+  manifests, catalogue usage and tracked cleanup. Permanent removal is R2-only and
+  requires explicit confirmation, a complete fresh inventory, verified ownership,
+  no catalogue reference or active upload reservation, and the existing
+  provider-aware cleanup guard.
   Media's R2 path binds the review to its account/bucket, conditionally removes
   only reviewed files by ETag and verifies absence before resolving cleanup.
-  Unknown files remain inspect-only; catalogue withdrawal and queue maintenance
+  Legacy Supabase files are inspect-only: Media has no safe version-bound
+  deletion/absence verification for that provider. Unknown files also remain
+  inspect-only; catalogue withdrawal and queue maintenance
   stay separate. See [Media safety and rollout](docs/photograph-storage.md#media-inventory).
 
 ## Checks and documentation

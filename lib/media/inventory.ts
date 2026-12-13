@@ -26,7 +26,7 @@ export type MediaItem = {
   filename: string;
   files: MediaObject[];
   references: MediaPhotograph[];
-  status: "referenced" | "waiting" | "unused" | "unknown";
+  status: "referenced" | "waiting" | "unused" | "unknown" | "inspect-only";
   reason: string;
   job: MediaJob | null;
   fingerprint: string | null;
@@ -127,14 +127,17 @@ export function buildMediaInventory(
       && (!canonicalId || canonicalId.toLowerCase() === job.photograph_id.toLowerCase())
       && (root.store !== "r2-staging" || Boolean(canonicalId));
     const r2Scope = root.store === "supabase" ? null : r2Scopes[root.store] ?? null;
-    const targetVerified = root.store === "supabase" || (typeof r2Scope === "string" && /^[a-f0-9]{64}$/.test(r2Scope));
-    const status = references.length ? "referenced" : active ? "waiting"
+    const targetVerified = typeof r2Scope === "string" && /^[a-f0-9]{64}$/.test(r2Scope);
+    const status = references.length ? "referenced" : root.store === "supabase" ? "inspect-only" : active ? "waiting"
       : !problems.length && ownership && targetVerified ? "unused" : "unknown";
-    const reason = references.length ? "Used by a catalogue photograph. Withdraw it in Photos, not Media."
+    const usageReason = references.length ? "Used by a catalogue photograph. Withdraw it in Photos, not Media."
       : active ? "An upload safety window is still active. No files can be removed."
         : problems.length ? "Inventory or usage checks are incomplete. Refresh before removing anything."
           : !ownership || !targetVerified ? "Editor ownership, storage target and cleanup coverage could not be verified. No removal is available."
             : "No catalogue use or active upload reservation. Tracked cleanup covers the files below.";
+    const reason = root.store === "supabase"
+      ? `${references.length || active ? `${usageReason} ` : ""}Legacy Supabase files are inspect-only in Media because version-conditional removal and verified absence are unavailable. Photos and File maintenance remain separate workflows.`
+      : usageReason;
     items.push({
       id, ...root, filename: references[0]?.filename ?? root.path.split("/").at(-1)!, files: ownedFiles,
       references, status, reason, job, r2Scope,
