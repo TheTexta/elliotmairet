@@ -5,11 +5,13 @@ import {
   DeleteObjectCommand,
   GetObjectCommand,
   HeadObjectCommand,
+  ListObjectsV2Command,
   PutObjectCommand,
   S3Client,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { imageDeliverySourceKey } from "./image-source";
+import type { MediaObject } from "@/lib/media/inventory";
 
 import { parseR2Configuration } from "./config";
 import {
@@ -225,4 +227,35 @@ export async function deleteR2ObjectForCleanup(key: string) {
   }
 
   return deletePublishedObject(key);
+}
+
+export async function listMediaR2Objects(): Promise<MediaObject[]> {
+  const config = configuration();
+  const inventories = await Promise.all([
+    { bucket: config.publishedBucket, store: "r2-published" as const },
+    { bucket: config.stagingBucket, store: "r2-staging" as const },
+  ].map(async ({ bucket, store }) => {
+    const objects: MediaObject[] = [];
+    const tokens = new Set<string>();
+    let token: string | undefined;
+    for (let page = 0; page < 100; page++) {
+      const result = await r2Client().send(new ListObjectsV2Command({
+        Bucket: bucket, MaxKeys: 1000, ContinuationToken: token,
+      }));
+      for (const object of result.Contents ?? []) {
+        objects.push({
+          store, path: object.Key ?? "", bytes: object.Size ?? NaN,
+          modified: object.LastModified?.toISOString() ?? "", version: object.ETag ?? "",
+        });
+      }
+      if (objects.length > 10_000) throw Error("Media listing limit reached.");
+      if (result.IsTruncated === false) return objects;
+      if (result.IsTruncated !== true) throw Error("Incomplete media listing.");
+      token = result.NextContinuationToken;
+      if (!token || tokens.has(token)) throw Error("Incomplete media listing.");
+      tokens.add(token);
+    }
+    throw Error("Media listing limit reached.");
+  }));
+  return inventories.flat();
 }

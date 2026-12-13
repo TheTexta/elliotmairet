@@ -20,7 +20,7 @@
     "doctor": "node scripts/doctor.mjs",
     "test:text": "node --experimental-strip-types --test lib/photographs/text.test.mjs lib/photographs/automatic-text.test.mjs scripts/seo/label-photographs.test.mjs scripts/seo/catalogue-run.test.mjs 'app/(admin)/admin/photos/unsaved-changes.test.mjs' 'app/(admin)/admin/photos/text-batch.test.mjs'",
     "test:text:db": "node scripts/test-photograph-text-db.mjs",
-    "test:admin": "node --experimental-strip-types --test 'app/(admin)/admin/actions.test.mjs' 'app/(admin)/admin/photos/admin-ux.test.mjs' 'app/(admin)/admin/photos/unsaved-changes.test.mjs' 'app/(admin)/admin/content/content-form.test.mjs' 'app/(admin)/admin/confirm-provider.test.mjs' components/ui/ui.test.mjs lib/site-content/queries.test.mjs lib/supabase/admin.test.mjs",
+    "test:admin": "node --experimental-strip-types --test 'app/(admin)/admin/actions.test.mjs' 'app/(admin)/admin/photos/admin-ux.test.mjs' 'app/(admin)/admin/photos/unsaved-changes.test.mjs' 'app/(admin)/admin/content/content-form.test.mjs' 'app/(admin)/admin/confirm-provider.test.mjs' components/ui/ui.test.mjs lib/site-content/queries.test.mjs lib/supabase/admin.test.mjs lib/media/*.test.mjs",
     "test:upload": "node --experimental-strip-types --test lib/photographs/upload.test.mjs lib/photographs/upload-date.test.mjs app/api/admin/photos/route.test.mjs",
     "test:palette": "node --experimental-strip-types --test lib/palette/oklab-k-medoids.test.mjs lib/palette/mmcq-vibrant.test.mjs lib/photographs/analyse-image.test.mjs lib/photographs/colour-palettes.test.mjs scripts/review-palettes.test.mjs 'app/(public)/gallery/*/similar-colour-gallery.test.mjs'",
     "test:colour-browser": "node scripts/run-colour-selection-browser.mjs",

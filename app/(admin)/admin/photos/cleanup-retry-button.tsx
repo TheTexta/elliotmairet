@@ -1,26 +1,36 @@
 "use client";
 
 import { Trash2 } from "lucide-react";
-import { useActionState } from "react";
+import { startTransition, useActionState } from "react";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 
 import { retryStorageCleanupAction, type AdminActionState } from "../actions";
+import { useAdminConfirm } from "../confirm-provider";
 
 const initialState: AdminActionState = {};
 
 export function CleanupRetryButton({ storagePath }: { storagePath: string }) {
-  const [state, formAction, pending] = useActionState(
-    retryStorageCleanupAction.bind(null, storagePath),
+  const confirm = useAdminConfirm();
+  const [state, formAction, pending] = useActionState<AdminActionState, void>(
+    previous => retryStorageCleanupAction(storagePath, previous),
     initialState,
   );
 
   return (
-    <form action={formAction} className="w-full shrink-0 sm:w-auto">
+    <div className="w-full shrink-0 sm:w-auto">
       <Button
         className="w-full sm:w-auto"
-        disabled={pending}
-        type="submit"
+        disabled={pending || Boolean(state.message)}
+        type="button"
+        onClick={async () => {
+          if (pending || !await confirm({
+            title: "Permanently remove unused file?",
+            description: `Remove “${storagePath}” and any generated delivery source covered by its tracked cleanup? This cannot be undone. The database checks the reservation and provider again before removal.`,
+            confirmLabel: "Permanently remove", destructive: true,
+          })) return;
+          startTransition(() => formAction());
+        }}
       >
         <Trash2 aria-hidden="true" size={16} />
         {pending ? "Removing file…" : "Remove unused file"}
@@ -33,6 +43,6 @@ export function CleanupRetryButton({ storagePath }: { storagePath: string }) {
           {state.message}
         </p>
       ) : null}
-    </form>
+    </div>
   );
 }

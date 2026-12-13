@@ -133,6 +133,12 @@ test("manual cleanup also fails closed on a null or legacy readiness response", 
   }
 });
 
+test("Media cleanup refuses a provider that differs from the freshly inspected manifest", async () => {
+  const h = harness({ ready: "supabase" });
+  assert.match((await h.retryStorageCleanupAction(storagePath, {}, "r2")).error, /provider changed.*No file removal was attempted/);
+  assert.deepEqual(h.calls.map(([name]) => name), ["auth", "begin_storage_cleanup_job"]);
+});
+
 test("cleanup failure and resolution logs retain safe codes without raw paths or error text", async () => {
   const privateError = Object.assign(new Error("Private R2 detail: uploads/fictional.jpg"), { code: "AccessDenied" });
   const failed = harness({ deleteError: privateError });

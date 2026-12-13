@@ -61,6 +61,13 @@ exports.savePhotographTextAction = async () => { window.fixtureWrites.push("save
 addMock(join(admin, "photos/photo-page-actions.ts"), `
 exports.removePhotographAndReturnAction = async () => { window.fixtureWrites.push("remove"); throw Error("Fixture uncertain removal"); };
 `);
+addMock(join(admin, "media/actions.ts"), `
+exports.removeUnusedMediaAction = async (id, fingerprint, previous, data) => {
+  window.fixtureWrites.push(["media-remove", id, fingerprint, data.get("confirmation")]);
+  await new Promise(resolve => { window.fixtureMediaRelease = resolve; });
+  return window.fixtureMediaError ? { error: "Fixture removal failed. Refresh Media and inspect cleanup." } : { message: "Unused file removed." };
+};
+`);
 const uploadFile = join(root, "lib/photographs/upload.ts");
 addMock("@/lib/photographs/upload", `
 const actual = require(${JSON.stringify(uploadFile)});
@@ -118,6 +125,7 @@ const { PhotographArchive } = require(${JSON.stringify(join(admin, "photos/photo
 const { PhotographEditForm } = require(${JSON.stringify(join(admin, "photos/photograph-edit-form.tsx"))});
 const { UploadForm } = require(${JSON.stringify(join(admin, "photos/upload-form.tsx"))});
 const { LoginForm } = require(${JSON.stringify(join(admin, "login/login-form.tsx"))});
+const { MediaLibrary } = require(${JSON.stringify(join(admin, "media/media-library.tsx"))});
 const { usePathname } = require("next/navigation");
 window.fixtureImage = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="900" height="600"><rect width="900" height="600" fill="#b8aa8e"/><path d="M0 490L350 140 900 600H0" fill="#4b5148"/><circle cx="700" cy="130" r="65" fill="#e1ce92"/></svg>');
 window.fixtureWrites = [];
@@ -126,11 +134,20 @@ const photo = { id: "fictional-0", filename: "Elliot review photograph.jpg", tit
  captionMode: "description", customCaption: "", textRevision: 1, textMetadataAvailable: true,
  textSources: { title: "ai", description: "ai", alt_text: "ai" }, palette: [{ rank: 1, hex: "#4b5148" }], sortOrder: 1 };
 const photos = Array.from({ length: 110 }, (_, i) => ({ ...photo, id: "fictional-" + i, filename: "Photograph-" + i + ".jpg", title: i % 3 ? "Study " + i : "", capturedAt: i % 4 ? "2026-11-01" : null, width: i % 3 ? 900 : 600, height: i % 3 ? 600 : 900 }));
+const mediaFile = { store: "r2-published", path: "uploads/fictional-unused.jpg", bytes: 1200000, modified: "2026-12-01T00:00:00Z", version: "fixture-v1" };
+const mediaJob = { photograph_id: "fictional-unused", storage_path: mediaFile.path, storage_provider: "r2", operation: "cleanup", not_before: "2026-12-01T00:00:00Z", updated_at: "2026-12-01T00:00:00Z" };
+const media = [
+  { id: "1".repeat(64), store: "r2-published", path: mediaFile.path, filename: "Unused upload.jpg", files: [mediaFile, { ...mediaFile, path: "__image-sources/" + "a".repeat(64) + ".webp" }], references: [], status: "unused", reason: "No catalogue use or active upload reservation. Tracked cleanup covers both files.", job: mediaJob, fingerprint: "a".repeat(64) },
+  { id: "2".repeat(64), store: "r2-published", path: "uploads/catalogue.jpg", filename: "Catalogue photograph.jpg", files: [{ ...mediaFile, path: "uploads/catalogue.jpg" }], references: [{ id: "fictional-0", filename: "Catalogue photograph.jpg" }], status: "referenced", reason: "Used by a catalogue photograph.", job: null, fingerprint: null },
+  { id: "3".repeat(64), store: "r2-staging", path: "staging/recent.jpg", filename: "Active upload.jpg", files: [{ ...mediaFile, path: "staging/recent.jpg", store: "r2-staging" }], references: [], status: "waiting", reason: "An upload safety window is still active.", job: { ...mediaJob, not_before: "2099-01-01T00:00:00Z" }, fingerprint: null },
+  { id: "4".repeat(64), store: "r2-published", path: "__image-sources/" + "f".repeat(64) + ".webp", filename: "Unowned-" + "long-name-".repeat(20) + ".webp", files: [{ ...mediaFile, path: "__image-sources/" + "f".repeat(64) + ".webp" }], references: [], status: "unknown", reason: "Editor ownership could not be verified.", job: null, fingerprint: null }
+];
 function App() {
   const path = usePathname();
   if (path.includes("login")) return <AdminConfirmBoundary><AdminHeader anonymous><main className="admin-page"><AdminPageHeading title="Sign in" /><div className="mx-auto max-w-sm"><LoginForm /></div></main></AdminHeader></AdminConfirmBoundary>;
   return <AdminConfirmBoundary><AdminWorkspace><main className="admin-page">
-    {path.endsWith("/upload") ? <><AdminPageHeading tabTitle title="Upload photograph" backHref="/admin/photos" /><UploadForm automaticAlt /></>
+    {path.endsWith("/media") ? <><AdminPageHeading tabTitle title="Media" /><MediaLibrary inventory={location.search.includes("partial") ? { items: media.map(item => ({ ...item, status: item.status === "unused" ? "unknown" : item.status, fingerprint: null })), issues: ["Fixture incomplete registry; removal disabled."] } : { items: media, issues: [] }} /></>
+      : path.endsWith("/upload") ? <><AdminPageHeading tabTitle title="Upload photograph" backHref="/admin/photos" /><UploadForm automaticAlt /></>
       : path.endsWith("/edit") ? <><AdminPageHeading title="Edit photograph" /><div className="grid gap-8 lg:grid-cols-2"><img alt="Selected photograph" src={window.fixtureImage} className="w-full" /><PhotographEditForm photograph={photo} automaticAlt /></div></>
       : <PhotographArchive photographs={photos} automaticAlt />}
   </main></AdminWorkspace></AdminConfirmBoundary>;
@@ -267,7 +284,52 @@ try {
     await page.getByText("Fixture sign-in denied. No real authentication.", { exact: true }).waitFor();
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `${width}px login overflow`);
     if (screenshots) await page.screenshot({ path: join(screenshots, `login-light-${width}.png`), fullPage: true });
-    console.log(`${width}px: selection/export/date filter, dark portal, dirty guard/save failure, upload locks and login feedback passed`);
+    await page.goto(`${origin}/admin/media`, { waitUntil: "networkidle" });
+    await page.getByRole("heading", { name: "Media", exact: true }).waitFor();
+    assert.equal(await page.getByRole("link", { name: "Media", exact: true }).getAttribute("aria-current"), "page");
+    await page.getByLabel("Find media", { exact: true }).fill("Catalogue");
+    await page.getByText("Catalogue photograph.jpg", { exact: true }).click();
+    assert.equal(await page.getByRole("button", { name: "Permanently remove", exact: true }).count(), 0);
+    assert.ok(await page.getByRole("link", { name: "Inspect / withdraw Catalogue photograph.jpg in Photos" }).isVisible());
+    await page.getByLabel("Find media", { exact: true }).fill("");
+    await page.getByLabel("Filter media", { exact: true }).selectOption("unused");
+    await page.getByText("Unused upload.jpg", { exact: true }).click();
+    await page.getByRole("button", { name: "Permanently remove", exact: true }).click();
+    await page.getByRole("alertdialog").waitFor();
+    if (screenshots) await page.screenshot({ path: join(screenshots, `media-confirmation-${width}.png`), fullPage: true });
+    await page.getByRole("button", { name: "Cancel", exact: true }).click();
+    assert.deepEqual(await page.evaluate(() => window.fixtureWrites), [], "Media Cancel never dispatches");
+    await page.waitForFunction(() => document.activeElement?.textContent === "Permanently remove");
+    await page.evaluate(() => { window.fixtureMediaError = true; });
+    await page.getByRole("button", { name: "Permanently remove", exact: true }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Permanently remove", exact: true }).click();
+    await page.getByRole("button", { name: "Removing…", exact: true }).waitFor();
+    assert.equal(await page.getByRole("button", { name: "Removing…", exact: true }).isDisabled(), true);
+    await page.evaluate(() => window.fixtureMediaRelease());
+    await page.getByRole("alert").filter({ hasText: "Fixture removal failed" }).waitFor();
+    assert.equal(await page.evaluate(() => window.fixtureWrites.length), 1, "Failed cleanup is not automatically retried");
+    await page.getByRole("button", { name: "Permanently remove", exact: true }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Permanently remove", exact: true }).click();
+    await page.getByRole("button", { name: "Removing…", exact: true }).waitFor();
+    await page.evaluate(() => { window.fixtureMediaError = false; window.fixtureMediaRelease(); });
+    await page.getByText("Unused file removed.", { exact: true }).waitFor();
+    assert.equal(await page.getByRole("button", { name: "Removed", exact: true }).isDisabled(), true);
+    await page.getByLabel("Filter media", { exact: true }).selectOption("unknown");
+    await page.locator("details summary").click();
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `${width}px Media long-path overflow`);
+    if (screenshots) await page.screenshot({ path: join(screenshots, `media-light-${width}.png`), fullPage: true });
+    await page.getByRole("button", { name: "Account", exact: true }).click();
+    await page.getByRole("combobox", { name: "Appearance" }).selectOption("dark");
+    await page.getByRole("button", { name: "Close", exact: true }).click();
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `${width}px dark Media overflow`);
+    if (screenshots) await page.screenshot({ path: join(screenshots, `media-dark-${width}.png`), fullPage: true });
+    await page.goto(`${origin}/admin/media?partial=1`, { waitUntil: "networkidle" });
+    await page.getByRole("alert").filter({ hasText: "Inventory checks incomplete" }).waitFor();
+    await page.locator("details summary").first().click();
+    assert.equal(await page.getByRole("button", { name: "Permanently remove", exact: true }).count(), 0);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `${width}px partial Media overflow`);
+    if (screenshots) await page.screenshot({ path: join(screenshots, `media-partial-${width}.png`), fullPage: true });
+    console.log(`${width}px: archive/editor/upload/login and Media search/usage/confirmation/failure/partial-inventory checks passed`);
   }
   await page.setViewportSize({ width: 320, height: 1000 });
   await page.goto(`${origin}/admin/photos`, { waitUntil: "networkidle" });

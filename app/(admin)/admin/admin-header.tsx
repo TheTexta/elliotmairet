@@ -11,7 +11,8 @@ export function AdminHeader({ uploading = false, canLeave = () => true, anonymou
 }) {
   const pathname = usePathname();
   const content = pathname.startsWith("/admin/content");
-  const location = anonymous ? "Sign in" : content ? "Site content"
+  const media = pathname.startsWith("/admin/media");
+  const location = anonymous ? "Sign in" : content ? "Site content" : media ? "Media"
     : pathname.endsWith("/edit") ? "Photos / Edit" : pathname.endsWith("/upload") ? "Photos / Upload"
       : pathname.endsWith("/tools") ? "Photos / Tools" : "Photos";
   function link(href: string, children: ReactNode, active = false, className = "admin-nav-link") {
@@ -23,9 +24,10 @@ export function AdminHeader({ uploading = false, canLeave = () => true, anonymou
   return <Workspace title="Elliot Mairet" className="admin-ui" site={anonymous || uploading ? null : "/"}
     account={anonymous ? link("/", "View site") : <SignOutButton disabled={uploading} onAttempt={canLeave} />}
     navigation={anonymous ? undefined : <>
-        {link("/admin/photos", "Photos", !content && !pathname.endsWith("/upload") && !pathname.endsWith("/tools"))}
+        {link("/admin/photos", "Photos", !content && !media && !pathname.endsWith("/upload") && !pathname.endsWith("/tools"))}
         {link("/admin/photos/upload", "Upload", pathname.endsWith("/upload"))}
-        {link("/admin/content", "Site content", content)}
+        {link("/admin/media", "Media", media)}
+        {link("/admin/content", "Content", content)}
         {link("/admin/photos/tools", "Tools", pathname.endsWith("/tools"))}
     </>}>
     <p className="sr-only" role="status">{location}</p>

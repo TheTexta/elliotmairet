@@ -54,6 +54,70 @@ belonging to a published photograph. Deletion can also leave pending cleanup if
 published-object removal fails. The same job covers originals and any generated
 delivery source, including partial failures.
 
+### Media inventory
+
+`/admin/media` adds a searchable file/usage inspector to the existing monochrome
+CMS workspace. It lists the configured R2 published and private-staging buckets
+and recursively lists the legacy `elliotmairet` Supabase bucket, including
+unregistered files as **Needs inspection**. It does not scan repository assets
+or external embeds, create new cleanup reservations or publish/withdraw media.
+Private staging stays private: the inspector displays metadata and paths, not
+public preview URLs or signed capabilities.
+
+The admin-only, read-only `admin_media_registry()` snapshot returns **all**
+catalogue references and cleanup reservations, including published-path
+reservations omitted by the old maintenance listing, with their actual provider.
+It is uncached and one JSON snapshot avoids PostgREST's table-row cap. Physical
+store listings exhaust continuation tokens/pages; bounds are 10,000 objects per
+store, 100 R2 pages, 256 legacy directories and 20,000 registry records. A failed,
+malformed or bounded/truncated read disables **all** Media removal and labels the
+available records partial. Counts are media records, not necessarily file counts.
+
+Every catalogue reference protects its original, deterministic R2 delivery source,
+legacy copies at the same path and same-photograph staging reservations. Catalogue
+presence also protects media used by the catalogue-bound automatic-text jobs.
+Any related future upload safety window blocks removal. An original is eligible
+only with an existing provider-matched cleanup reservation and verified ownership;
+canonical upload IDs must match the reservation's photograph ID. Unattached
+derivatives and files without ownership/cleanup evidence remain inspect-only.
+Missing objects retain their reservation for idempotent cleanup resolution.
+
+Opening a record shows exact paths, store, bytes, modified/version metadata, usage
+and cleanup window. **Permanently remove** opens the existing accessible
+confirmation dialog, including the original and delivery-source scope and the
+irreversible warning. Cancel dispatches nothing. The server reauthorizes the
+admin, rereads inventory/usage and compares a manifest fingerprint (including the
+reservation and file versions); stale or incomplete evidence refuses removal.
+It then uses the existing `begin_storage_cleanup_job` guard and provider-aware
+retry. The atomic registry migration conservatively extends that same RPC to
+recheck same-photograph catalogue use, deterministic delivery-source references
+and related upload windows, keeping its provider-returning contract. The returned
+provider must match the newly inspected provider. R2 cleanup
+removes the deterministic delivery source before the original; partial failures
+retain the existing job. There is no automatic retry or cross-provider deletion.
+Cloudflare transformation/cache expiry remains the existing delivery policy, not
+an immediate global cache purge.
+
+Use **Catalogue withdrawal → Photos** to review public withdrawal consequences;
+Media never treats a published photograph or its rollback copy as unused.
+**Cleanup queue → File maintenance** retains the established recovery workflow,
+now also requiring an explicit irreversible-removal confirmation. A Media
+inspection failure is not permission to bypass the queue's reservation guard.
+
+**Local implementation only, not a rollout:** migration
+`20261212000000_admin_media_registry.sql` adds the read-only registry snapshot and
+extends the existing final cleanup guard in one transaction. It has not been
+applied by this work. Without it, Media fails closed. Applying it, granting any
+missing bucket-list permissions, checking real inventories, removal acceptance
+and application deployment require separate target-specific approval. No new
+service-role key or public staging access is needed. Existing routes/RPCs remain
+compatible if the Media UI is rolled back; no data or old functions are removed.
+The conservative guard can remain in place on app rollback.
+Offline `test:admin` exercises classification, incomplete/stale evidence,
+provider mismatch, pagination and mocked derivative cleanup. `test:cms-browser`
+uses synthetic records/actions and blocks external requests; no real file
+removal, database migration or data-dependent production build is a local gate.
+
 ### Diagnosing pending file removal
 
 The historical `admin_storage_cleanup_not_ready` event confirms catalogue removal, **not file-removal failure or permission

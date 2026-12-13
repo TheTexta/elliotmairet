@@ -81,6 +81,13 @@ Supabase to prerender routes and can fail if the database/schema is unavailable.
   photograph page, sitemap and palette-based colour matching). Removal reviews
   those consequences and tracked file cleanup; it does not introduce draft states,
   collection memberships or original-image replacement.
+- **Media** (`/admin/media`) reconciles editor-owned R2 originals, private staging,
+  generated delivery sources and legacy Supabase files. Search and inspect file
+  manifests, catalogue usage and tracked cleanup. Explicit permanent removal
+  requires a complete fresh inventory, verified ownership, no catalogue reference
+  or active upload reservation, and the existing provider-aware cleanup guard.
+  Unknown files remain inspect-only; catalogue withdrawal and queue maintenance
+  stay separate. See [Media safety and rollout](docs/photograph-storage.md#media-inventory).
 
 ## Checks and documentation
 

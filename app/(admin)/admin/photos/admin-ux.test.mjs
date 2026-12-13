@@ -790,14 +790,14 @@ test("shared header uses the same navigation and blocks active-upload links on e
   const { AdminHeader } = load("../admin-header.tsx", {
     react: h.react, "next/navigation": { usePathname: () => pathname }, "./sign-out-button": { SignOutButton: "sign-out" },
   });
-  for (const path of ["/admin/photos", "/admin/content", "/admin/photos/upload", "/admin/photos/tools", "/admin/photos/photo-a/edit"]) {
+  for (const path of ["/admin/photos", "/admin/content", "/admin/media", "/admin/photos/upload", "/admin/photos/tools", "/admin/photos/photo-a/edit"]) {
     pathname = path;
     const tree = AdminHeader({ uploading: true, canLeave: () => false });
     assert.equal(tree.type, "workspace");
     assert.equal(tree.props.title, "Elliot Mairet");
     assert.equal(tree.props.site, null);
     const navigation = nodes(tree.props.navigation, node => node.type === "a");
-    assert.deepEqual(navigation.map(link => link.props.children), ["Photos", "Upload", "Site content", "Tools"]);
+    assert.deepEqual(navigation.map(link => link.props.children), ["Photos", "Upload", "Media", "Content", "Tools"]);
     for (const link of navigation) {
       assert.equal(link.props["aria-disabled"], true); assert.equal(link.props.tabIndex, -1); assert.equal(link.props.prefetch, false);
       let prevented = false; link.props.onNavigate({ preventDefault() { prevented = true; } }); assert.equal(prevented, true);
