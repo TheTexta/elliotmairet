@@ -53,7 +53,12 @@ Supabase to prerender routes and can fail if the database/schema is unavailable.
   recoverable, provider-aware cleanup handles partial failures.
 - Public routes use daily revalidation plus admin-triggered cache invalidation.
   One server-rendered image tree serves both colour-masonry breakpoint plans.
-  All archive thumbnails load eagerly and fade in with their hover palettes.
+   Only leading thumbnails from the two breakpoint plans load eagerly; the rest
+   wait until within 300px of the viewport using one shared observer. Layout slots,
+   responsive sources and hover fades are unchanged; no-script images remain
+   available.
+  Colour-masonry repairs retain 6% gutters and existing colour rules, sampling
+  up to 85 anchors per sweep with five nearby swaps within the existing work budget.
   Opening a photo starts the exit fade and responsive image request together;
   the detail view fades in once its image has decoded. The fixed name link
   stays visible throughout.
@@ -79,12 +84,27 @@ Supabase to prerender routes and can fail if the database/schema is unavailable.
 
 ## Checks and documentation
 
-Start with `npm run lint`; the [development guide](docs/development.md#checks-and-rollout-boundary)
-lists offline suites, type checks, isolated database tests and the CI/build boundary.
-This includes the isolated `test:colour-browser` recovery fixture.
-`npm run test:cms-browser` checks actual admin/shared components with synthetic
-data and mocked actions, without loading environment files or contacting services.
-Builds, operational scripts and live acceptance are not offline checks.
+```bash
+npm run doctor   # Read-only local Node/dependency/native-runtime diagnostics
+npm run check    # Lint + Next route types + TypeScript
+npm test        # Offline unit/integration suites, including layout/backfill tests
+npm run test:e2e # Finite offline colour, CMS and gallery browser fixtures
+npm run verify  # check + test + test:e2e; same gates as CI
+```
+
+Browser fixtures require installed Playwright Chromium (`npx --no-install
+playwright install chromium`, once). They use synthetic data, block unexpected
+requests and do not load environment files. The gallery fixture compares all
+273 reserved slots with the former eager policy and enforces fewer than 40
+initial thumbnail requests at 390×844, including a no-JavaScript fallback check.
+It is not a live-catalogue measurement.
+See the [development guide](docs/development.md#checks-and-rollout-boundary)
+for individual suites and isolated database tests.
+
+**No offline production build is currently available:** `build` prerenders from
+Supabase and downloads the public Google font. It is deliberately excluded from
+`verify` and CI; never run a production-reading build as an offline check.
+Operational scripts, live acceptance and deployments require separate approval.
 
 - [Gallery, colour layout, image delivery and metadata](docs/public-gallery.md)
 - [Storage, publication, cleanup and delivery cutover](docs/photograph-storage.md)

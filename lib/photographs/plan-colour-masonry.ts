@@ -200,12 +200,12 @@ function repair<Item extends ColourPhotograph>(state: Context<Item>, columns: nu
     return next.score < best.score - 0.02
       && [...next.disconnectedGroups].every(group => best.disconnectedGroups.has(group));
   }
-  // At most 1,200 whole-layout checks, sampling anchors evenly from beginning
-  // THROUGH end. Larger archives must not consume the budget on the first page.
+  // Two sweeps × 85 anchors × (five swaps + two relocations) stay below 1,200
+  // whole-layout checks, sampling evenly from beginning THROUGH end.
   for (let pass = 0; pass < 2; pass++) {
     let changed = false;
     const all = [...best.geometry.positions].sort(([, a], [, b]) => a.top - b.top || a.column - b.column).map(([index]) => index);
-    const count = Math.min(100, all.length);
+    const count = Math.min(85, all.length);
     const order = Array.from({ length: count }, (_, i) => all[count === 1 ? 0 : Math.round(i * (all.length - 1) / (count - 1))]);
     const buckets = new Map<string, number[]>();
     function indexPositions() {
@@ -230,7 +230,7 @@ function repair<Item extends ColourPhotograph>(state: Context<Item>, columns: nu
         const p = best.geometry.positions.get(other)!;
         return other !== index && Math.abs(p.column - position.column) <= 1 && Math.abs(p.top - position.top) <= 3;
       }).sort((a, b) => Math.abs(best.geometry.positions.get(a)!.top - position.top)
-        - Math.abs(best.geometry.positions.get(b)!.top - position.top)).slice(0, 4);
+        - Math.abs(best.geometry.positions.get(b)!.top - position.top)).slice(0, 5);
       for (const other of candidates) {
         const a = best.geometry.positions.get(index)!, b = best.geometry.positions.get(other)!;
         if (Math.abs(a.column - b.column) > 1 || Math.abs(a.top - b.top) > 3) continue;

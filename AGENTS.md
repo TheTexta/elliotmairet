@@ -150,7 +150,11 @@ npm run build
 
 when the change could affect production builds, routing, server/client boundaries, Next.js configuration, environment handling, authentication, Supabase integration, or deployment behavior.
 
-Because this project does not currently define an `npm run typecheck` script, do not assume that command exists.
+`npm run check` runs lint and `typecheck` (Next route type generation plus
+TypeScript). `npm test` aggregates the offline suites and `npm run test:e2e`
+runs isolated browser fixtures. `npm run verify` combines those local gates;
+`npm run doctor` checks only the local runtime/dependencies. Production builds
+still read Supabase and are not part of offline verification.
 
 Fix issues introduced by your changes. Do not make unrelated refactors solely to clean up pre-existing warnings or errors unless requested.
 

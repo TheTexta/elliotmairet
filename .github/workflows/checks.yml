@@ -20,16 +20,10 @@ jobs:
           node-version: "22"
           cache: npm
       - run: npm ci
-      - run: npm run lint
-      - run: npx --no-install next typegen
-      - run: npx --no-install tsc --noEmit --incremental false
-      - run: npm run test:upload
-      - run: npm run test:palette
+      - run: npm run doctor
+      - run: npm run check
+      - run: npm test
       - run: npx --no-install playwright install --with-deps chromium
-      - run: npm run test:colour-browser
-      - run: npm run test:similarity
-      - run: npm run test:images
-      - run: npm run test:admin
-      - run: npm run test:text
+      - run: npm run test:e2e
       # Production build prerenders from Supabase. Keep that deployment gate
       # separate: this job receives no production credentials or catalogue data.

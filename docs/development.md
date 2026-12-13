@@ -100,7 +100,30 @@ by `npm run start`; the build contacts the configured Supabase catalogue.
 After installing dependencies, these application suites use offline fixtures:
 
 ```bash
-npm run lint
+npm run doctor
+npm run check
+npm test
+npm run test:e2e
+# Or all application gates:
+npm run verify
+```
+
+`doctor` reads only local package/lockfile data, checks Node 22+, installed
+dependency versions and Sharp's native runtime, and reports whether Chromium is
+present. It never loads environment files, installs packages, contacts services
+or checks production health. Missing Chromium is a warning there; browser suites
+fail if it cannot launch.
+
+`check` runs lint, `next typegen` and `tsc --noEmit --incremental false`.
+`test` preserves the individual suites below (including layout and backfill);
+`test:e2e` runs the finite colour, CMS and gallery browser fixtures. `verify`
+combines these exact gates. CI uses the same commands, installing dependencies
+and Playwright Chromium/OS dependencies first. The local commands never install
+dependencies automatically.
+
+Individual suites:
+
+```bash
 npm run test:upload
 npm run test:palette
 npm run test:similarity
@@ -112,13 +135,8 @@ npm run test:layout
 npm run test:palette:backfill
 ```
 
-There is no `typecheck` package script. CI runs `npx --no-install next typegen`
-then `npx --no-install tsc --noEmit --incremental false`.
-[`checks.yml`](../.github/workflows/checks.yml) runs on pushes and pull requests
-with Node 22, `npm ci`, lint, those type checks and the upload, palette, similarity,
-images, admin and text suites. It also installs Chromium/OS dependencies and runs
-the finite `test:colour-browser` fixture. Layout and palette-backfill checks are
-additional local commands, not currently listed in that workflow.
+`npm run typecheck` is also available separately. [`checks.yml`](../.github/workflows/checks.yml)
+runs on pushes and pull requests with Node 22 and no production credentials.
 
 For the isolated colour-recovery browser checks:
 
@@ -142,6 +160,21 @@ set `COLOUR_TEST_SCREENSHOTS` to a local output directory.
 `node scripts/test-colour-selection-browser.mjs` still serves the same fixture for
 interactive inspection; stop it after use.
 
+`test:gallery-browser` server-renders the actual gallery/image components and
+compiles actual public CSS with 273 fictional photographs and differing
+breakpoint orders. It reproduces the eager 273-request baseline, enforces
+**<40 initial requests at 390×844**, checks all visible images load, compares every
+slot before/after loading and against the eager layout, and exercises scroll/focus
+access to deferred photographs and the disabled-JavaScript fallback. It also
+checks 1440px layout. All image responses
+are intercepted synthetic SVGs; unexpected/external requests are blocked.
+The standalone fixture supplies Next's image generator with the actual
+`next.config.ts` image options instead of bundler-injected options, a loopback
+image-URL adapter and the real shared loading observer. Ref attachment/source
+deferral is also unit-tested. It does not exercise App Router hydration,
+real catalogue composition, delivery latency,
+production font metrics or another browser engine.
+
 `test:upload` exercises the actual POST route/session gate with synthetic DB/R2
 adapters and real Sharp metadata: access denial, MIME/content mismatches,
 reservations, signing/copy/commit failures and idempotent publication replay.
@@ -154,11 +187,40 @@ fixture; see [its safeguards](photograph-text-generation.md#verification).
 [`mmcq-backfill.md`](mmcq-backfill.md#offline-checks). Never point fixture SQL at
 an existing database.
 
-CI intentionally omits `build`: Vercel's catalogue-reading build remains a
-separate deployment gate. Green offline checks do not prove database reachability,
+CI and `verify` intentionally omit `build`: Vercel's catalogue-reading build
+and public Google-font download are not offline. No fixture-build mode is
+implemented; adding one would require a separate, guarded data/font boundary.
+The real build remains a separate deployment gate. Green offline checks do not prove database reachability,
 live permissions, successful deployment or authenticated upload acceptance.
 Verify a visible Actions run after an authorized push. Deliberately testing a
 failing remote assertion belongs on a separately approved disposable branch;
 adding the workflow locally is not evidence that this remote check was exercised.
 Production uploads, deletions, migrations, paid requests and deployments require
 their own approval.
+
+### Local verification checkpoint — 2026-12-12
+
+The expanded aggregate initially exposed two existing assertions in
+[`plan-colour-masonry.test.mjs`](../lib/photographs/plan-colour-masonry.test.mjs):
+the mixed-ratio finish had a 2.74-column-width imbalance, and the three-column
+monochrome fixture counted 11/22 muted contacts by row index.
+
+The owner-approved follow-up keeps 6% gutters, colour scoring, connected-patch
+rules and the 2.6-column-width finish limit. Each of the two repair sweeps now
+samples up to 85 anchors with five nearby swaps and up to two relocations:
+**1,190 proposals maximum**, within the existing 1,200-proposal budget. Mixed-ratio
+finish spreads are **2.26 / 1.22** column widths for two/three columns, with zero
+disconnected patches and the unchanged 3.5 patch-area limit.
+
+The monochrome assertion now measures actual shared contact length from
+`masonryGeometry`, matching the planner's scoring rather than row indexes.
+Muted photographs account for **62.7% / 52.8%** of B&W–colour boundary length;
+the strict-majority assertion remains. No layout check was skipped or excluded.
+
+`npm run verify` passed: lint, route-type generation, TypeScript, **374 offline
+tests** (including layout **25/25**, zero failures/skips), and all three Chromium
+browser fixtures. The gallery fixture requested 18/273 images at 390×844
+(12 visible) and 17/273 at 1440×844 (10 visible), with unchanged geometry and a
+passing no-script fallback. No production build, installs, production operations
+or commits were performed. These local fixtures do not establish production
+performance or real-catalogue visual acceptance.

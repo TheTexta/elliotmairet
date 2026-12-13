@@ -68,7 +68,7 @@ export function GalleryItem({
             className={layout === "positioned" ? "absolute inset-0 h-full w-full object-contain" : "block h-auto w-full"}
             fetchPriority={prioritize ? "high" : "auto"}
             height={unknownDimensions ? 1024 : photograph.height}
-            loading="eager"
+            loading={prioritize ? "eager" : "lazy"}
             quality={74}
             sizes={galleryImageSizes}
             src={photograph.imageUrl}

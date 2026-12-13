@@ -63,7 +63,9 @@ deterministic planner:
 - Two repair sweeps try swaps and relocations against the whole catalogue.
   Repairs cannot disconnect existing patches. The score strongly penalises a
   single-column tail beyond the natural height difference allowed for a portrait.
-  At most 1,200 proposals sample anchors throughout the full gallery height.
+  Each sweep samples at most 85 anchors throughout the full gallery height,
+  trying five nearby swaps and up to two relocations per anchor: at most **1,190**
+  proposals, within the existing 1,200-proposal budget.
 - Stable filename priorities, limited cluster lookahead and column preferences
   reduce sensitivity to input order. Additions/deletions can still rearrange
   photographs; preserving exact upload-to-upload placement would require a
@@ -101,9 +103,22 @@ boundaries are not guaranteed.
 ## Image delivery
 
 Public photographs use responsive markup from Next.js `getImageProps`, with the
-same pure custom loader used by admin `next/image` components. All archive
-thumbnails load eagerly, with high priority reserved for leading images from
-both breakpoint plans. Colour matches load eagerly within each rendered batch.
+same pure custom loader used by admin `next/image` components. Only leading images
+from both breakpoint plans load eagerly/high-priority (at most four). Other archive
+thumbnails and colour matches hold their `src`/`srcset` until a shared observer
+finds them within **300px** of the viewport. Native lazy loading alone requested
+54/273 images in the local Chromium fixture, so it did not meet the request budget.
+The observer uses rendered spatial position, not desktop DOM order. Dimensions,
+aspect-ratio slots, the complete link tree and both breakpoint plans remain
+unchanged, with no load-more interaction. Leading images are discoverable before
+hydration; deferred sources attach through the client image ref. Browsers without
+IntersectionObserver receive sources immediately. A no-script image fallback
+preserves the same slots when JavaScript is disabled; a scripted browser still
+requires the client bundle for deferred images.
+The offline `test:gallery-browser` fixture enforces fewer than 40 initial requests
+for 273 fictional photographs at 390×844 and compares its geometry against the
+old eager policy, including the no-JavaScript layout. This is not a fresh
+production measurement.
 Detail sizing accounts for available width and the 80vh frame. Quality is
 74 for thumbnails and 82 for full photographs.
 

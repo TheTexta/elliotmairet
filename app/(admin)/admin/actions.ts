@@ -18,6 +18,11 @@ import { createClient } from "@/lib/supabase/server";
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
+function cleanupErrorCode(error: unknown) {
+  const code = error && typeof error === "object" && "code" in error ? error.code : undefined;
+  return typeof code === "string" && /^[a-z0-9_]{1,40}$/i.test(code) ? code : undefined;
+}
+
 export type AdminActionState = {
   error?: string;
   message?: string;
@@ -207,14 +212,47 @@ export async function deletePhotographAction(id: string): Promise<AdminActionSta
   );
 
   if (readinessError || cleanupReady !== storageProvider) {
-    console.error("admin_storage_cleanup_not_ready", {
+    // Diagnose using the existing admin-only read RPC, never by bypassing the
+    // reservation or attempting removal with an unverified provider.
+    let pendingJob: { cleanup_ready: boolean; not_before: string } | undefined;
+    let statusCode: string | undefined;
+    try {
+      const { data: jobs, error: statusError } = await supabase.rpc("list_storage_cleanup_jobs");
+      pendingJob = Array.isArray(jobs)
+        ? jobs.find(job => job.storage_path === deletedPhotograph.storage_path)
+        : undefined;
+      statusCode = cleanupErrorCode(statusError);
+    } catch {
+      statusCode = "status_unavailable";
+    }
+    const reason = readinessError ? "readiness_rpc_error"
+      : cleanupReady !== null ? "provider_contract_mismatch"
+      : pendingJob?.cleanup_ready === false ? "waiting_period"
+      : "reservation_unavailable";
+    const diagnostic = {
       photographId: id,
-      storagePath: deletedPhotograph.storage_path,
-      message: readinessError?.message ?? "Cleanup is not ready.",
-    });
+      reason,
+      expectedProvider: storageProvider,
+      returnedProvider: cleanupReady === "r2" || cleanupReady === "supabase" ? cleanupReady : null,
+      returnedType: cleanupReady === null ? "null" : typeof cleanupReady,
+      code: cleanupErrorCode(readinessError),
+      statusCode,
+      notBefore: pendingJob?.not_before,
+    };
+    if (readinessError) {
+      console.error("admin_storage_cleanup_check_failed", diagnostic);
+    } else if (cleanupReady !== null) {
+      console.error("admin_storage_cleanup_provider_mismatch", diagnostic);
+    } else {
+      // Null is the RPC's normal deferred/protected result, not a failed delete.
+      console.info("admin_storage_cleanup_pending", diagnostic);
+    }
     invalidatePhotographsAndPalettes();
     revalidatePath("/admin/photos");
-    return { message: "Photograph removed from the archive. File removal is pending in Advanced tools." };
+    const explanation = reason === "waiting_period"
+      ? "The upload safety window has not elapsed."
+      : "Readiness or the storage provider could not be verified.";
+    return { message: `Photograph removed from the archive. File removal is pending in Photo tools → File maintenance. ${explanation} No file removal was attempted; refresh the status before retrying.` };
   }
 
   let cleanupError: Error | null = null;
@@ -245,8 +283,7 @@ export async function deletePhotographAction(id: string): Promise<AdminActionSta
 
     console.error("admin_storage_cleanup_failed", {
       photographId: id,
-      storagePath: deletedPhotograph.storage_path,
-      message: cleanupError.message,
+      code: cleanupErrorCode(cleanupError),
       persisted: !logError,
     });
   } else {
@@ -256,8 +293,8 @@ export async function deletePhotographAction(id: string): Promise<AdminActionSta
 
     if (resolveError) {
       console.error("admin_storage_cleanup_resolution_failed", {
-        storagePath: deletedPhotograph.storage_path,
-        message: resolveError.message,
+        photographId: id,
+        code: cleanupErrorCode(resolveError),
       });
     }
   }
@@ -285,8 +322,7 @@ export async function retryStorageCleanupAction(
 
   if (readinessError) {
     console.error("admin_storage_cleanup_check_failed", {
-      storagePath,
-      message: readinessError.message,
+      code: cleanupErrorCode(readinessError),
     });
     return { error: "We couldn't check this file. Please try again." };
   }
@@ -311,8 +347,7 @@ export async function retryStorageCleanupAction(
 
   if (cleanupError) {
     console.error("admin_storage_cleanup_retry_failed", {
-      storagePath,
-      message: cleanupError.message,
+      code: cleanupErrorCode(cleanupError),
     });
     return { error: "We couldn't remove this file. Please try again later." };
   }
@@ -323,8 +358,7 @@ export async function retryStorageCleanupAction(
 
   if (resolveError) {
     console.error("admin_storage_cleanup_resolution_failed", {
-      storagePath,
-      message: resolveError.message,
+      code: cleanupErrorCode(resolveError),
     });
     return { error: "The file was removed, but its notice could not be cleared. Please try again." };
   }

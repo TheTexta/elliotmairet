@@ -1,5 +1,6 @@
 // Runs in the initial head, before the image markup or React hydration. Native
-// images remain visible if scripts are disabled, blocked, or fail to execute.
+// eager images remain visible if this script fails; deferred thumbnails have
+// their own observer and a disabled-JavaScript fallback.
 export const photographImageLoadScript = `(() => {
   const seen = new WeakSet();
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');

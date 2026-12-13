@@ -9,6 +9,18 @@ html::-webkit-scrollbar {
   display: none; /* Chrome/Safari */
 }
 
+img[data-deferred-photograph]:not([src]) {
+  /* Keep alt text accessible without flashing it in an unloaded white slot. */
+  opacity: 0;
+}
+
+@media (scripting: none) {
+  /* The noscript image occupies the same slot, never a second empty image. */
+  img[data-deferred-photograph] {
+    display: none;
+  }
+}
+
 .animated-index-link {
   position: relative;
   display: inline-block;
