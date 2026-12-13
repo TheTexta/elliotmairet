@@ -25,7 +25,7 @@ export default async function PhotoToolsPage({ searchParams }: { searchParams: P
       <section id="automatic-text" className="scroll-mt-32"><AutomaticTextStatus initialStatus={automatic.status ?? null} loadError={automatic.error} /></section>
       <details id="admin-tools" className="border-t border-border pt-2">
         <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium focus-visible:outline-2">Advanced tools</summary>
-        <p className="my-3 max-w-prose text-sm leading-6">Review suggested text, import a catalogue run or recover a batch. These tools are not needed for normal uploads and editing.</p>
+        <p className="my-3 max-w-prose text-sm leading-6">Review suggested text, import a catalogue run or recover a batch.</p>
         <PhotographTextReview automaticAlt={automaticAlt} available={available && !states?.error} />
       </details>
       <section id="file-maintenance" className="scroll-mt-32"><CleanupNotice jobs={(cleanup.data ?? []) as StorageCleanupJob[]} loadError={Boolean(cleanup.error)} /></section>

@@ -60,7 +60,7 @@ export function PhotographEditForm({ photograph, automaticAlt = false, returnHre
   }
 
   return <section aria-label={`Edit photo ${photograph.filename}`} className="min-w-0">
-    {Object.values(editor.sources).includes("ai") ? <div className="mb-5"><Notice>Generated text needs your review. Check visible details, names and places before saving. Your edits are protected from bulk generation.</Notice></div> : null}
+    {Object.values(editor.sources).includes("ai") ? <div className="mb-5"><Notice>Check generated text against the photograph, including names and places. Your edits are protected from bulk generation.</Notice></div> : null}
     <form action={action} aria-label={`Edit text for ${photograph.filename}`} aria-busy={pending} className="grid min-w-0 gap-5 sm:grid-cols-2">
       {available ? <><input type="hidden" name="textRevision" value={editor.revision} /><input type="hidden" name="manualFields" value={JSON.stringify(editor.manualFields)} /></> : <p className="text-sm sm:col-span-2">Caption editing is not available yet. Title, alt text and capture date can still be edited.</p>}
       <input type="hidden" name="sortOrder" value={photograph.sortOrder ?? ""} />
@@ -86,12 +86,12 @@ export function PhotographEditForm({ photograph, automaticAlt = false, returnHre
           </FormField>
           {values.captionMode === "custom" ? <FormField label="Custom caption">
             <Textarea name="customCaption" rows={3} maxLength={1000} disabled={!available} required value={values.customCaption} onChange={event => change("customCaption", event.target.value)} />
-            <span className="text-xs font-normal">Changes the caption metadata only. Your description and accessibility text stay unchanged.</span>
+            <span className="text-xs font-normal">Caption metadata only; description and alt text stay unchanged.</span>
           </FormField> : <input type="hidden" name="customCaption" value={values.customCaption} />}
           <div className="space-y-1 border border-border p-3 text-sm">
             <p className="font-medium">Caption text preview</p>
             <p className="whitespace-pre-wrap wrap-anywhere">{photographCaption(values) ?? "No caption metadata."}</p>
-            <p className="text-xs">Public photo pages are image-only. Caption text is retained in metadata, not displayed below the photo.</p>
+            <p className="text-xs">Metadata only; public photo pages are image-only.</p>
             {values.captionMode !== "custom" && values.customCaption ? <p className="pt-2 text-xs">Your custom wording is saved for when you choose Custom again.</p> : null}
           </div>
           </>}
@@ -101,13 +101,13 @@ export function PhotographEditForm({ photograph, automaticAlt = false, returnHre
           <div className="grid gap-4 pb-3 sm:grid-cols-2">
             <FormField className="sm:col-span-2" label="Image description for screen readers (alt text)">
               <Textarea name="altText" rows={3} maxLength={500} readOnly={altReadOnly} value={altReadOnly ? photograph.altText ?? "" : values.altText} onChange={altReadOnly ? undefined : event => change("altText", event.target.value)} />
-              <span className="text-xs font-normal">{automaticAlt === null ? "Alt text settings could not be checked. Manual alt editing is locked until you use Check progress to reload the setting; title and description edits are still available."
-                : automaticAlt ? "Read-only. AI regenerates this after you save a changed title or description. The previous alt text stays live until generation succeeds; use Check progress to refresh."
+              <span className="text-xs font-normal">{automaticAlt === null ? "Alt text settings unavailable. Use Check progress to reload them; manual alt editing is locked."
+                : automaticAlt ? "Read-only. Regenerates after saving title or description changes. Previous alt text stays live until generation succeeds; use Check progress to refresh."
                 : `${source("alt_text")} · Describe what is visible, not the caption or filename.`}</span>
               {automaticAlt && !values.description.trim() ? <span className="text-xs font-normal">Add a description to generate alt text. Clearing the description keeps the previous alt text.</span> : null}
             </FormField>
             <FormField label="Date captured"><AdminInput name="capturedAt" type="date" value={values.capturedAt} onChange={event => change("capturedAt", event.target.value)} /></FormField>
-             <p className="self-end text-xs leading-5">Archive order: {photograph.sortOrder ?? "automatic"}. The original filename and image are not changed by editing text.</p>
+             <p className="self-end text-xs leading-5">Archive order: {photograph.sortOrder ?? "automatic"}</p>
              <div className="space-y-2 border-t border-border pt-3 text-xs sm:col-span-2">
                <p className="wrap-anywhere">Original file: {photograph.filename}</p>
                <p>{photograph.width} × {photograph.height} pixels</p>

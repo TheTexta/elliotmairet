@@ -39,10 +39,10 @@ export default async function EditPhotographPage({ params, searchParams }: {
         <p className="wrap-anywhere text-xs">{photograph.filename}</p>
         <section aria-label="Visibility and usage" className="space-y-2 border-t border-border pt-3 text-sm leading-6">
           <h2 className="font-medium">Public photograph</h2>
-          <p>Included in the public archive, its photograph page and the sitemap. Catalogue photographs have no draft or hidden state.</p>
+          <p>Public in the archive, photograph page and sitemap. No draft or hidden state.</p>
           <p>{palette.length
-            ? "Colour matching uses its extracted palette. Results depend on the colours selected."
-            : "No extracted palette is available, so this photograph cannot appear in colour matches."}</p>
+            ? "Used in colour matching; results depend on the selected colours."
+            : "No extracted palette; excluded from colour matches."}</p>
           <p>Saving text updates public metadata, not the original image or its URL.</p>
         </section>
       </div>

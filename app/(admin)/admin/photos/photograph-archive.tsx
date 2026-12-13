@@ -98,7 +98,7 @@ export function PhotographArchive({ photographs, automaticAlt = false, notices =
           <Link className="admin-back-link" prefetch={false} href={toolsHref} onClick={() => rememberGalleryPosition(href, undefined, visible.length)}>Advanced photo tools</Link>
         </div>
       </div>
-      <p className="text-xs">Public catalogue · Newest capture dates first · Undated photographs last. Select photographs to prepare text and dates together.</p>
+      <p className="text-xs">Newest capture dates first · Undated photographs last</p>
       {selection.active ? <section aria-label="Prepare selected metadata" className="space-y-3 border-y border-border py-4">
         <p role="status">{selected.length} selected from this search. Changing filters clears the selection.</p>
         <div className="cms-actions">
@@ -108,7 +108,7 @@ export function PhotographArchive({ photographs, automaticAlt = false, notices =
         </div>
         {selected.length ? <details>
           <summary className="min-h-11 cursor-pointer py-3 text-sm">Review {selected.length} selected photographs</summary>
-          <Notice>The CSV is a local preparation sheet, not an import or a saved change. Verify generated descriptions against the image, then open each editor to save. These photographs are already public; saved metadata changes are public too.</Notice>
+          <Notice>The CSV does not save or import changes. Check generated text against each photograph, then save in its editor. Saved metadata is public.</Notice>
           <ul className="divide-y divide-border">
             {selected.map(photo => <li className="flex flex-wrap justify-between gap-2 py-3 text-sm" key={photo.id}>
               <Link prefetch={false} className="underline" href={`/admin/photos/${photo.id}/edit?returnTo=${encodeURIComponent(href)}`}
@@ -129,7 +129,7 @@ export function PhotographArchive({ photographs, automaticAlt = false, notices =
             onFocus={() => { if (hasMore && index >= visible.length - 8) revealThrough(count + ARCHIVE_BATCH_SIZE); }} />
           : <PhotographPlaceholder key={photo.id} photograph={photo} index={index} />)}
       </ImageGallery> : <div className="space-y-4 border-y border-border py-8 text-sm">
-        <p>{photographs.length ? "No photographs match this search." : "Your archive is empty. Upload your first photograph to get started."}</p>
+        <p>{photographs.length ? "No photographs match this search." : "No photographs yet. Upload your first photograph."}</p>
         {photographs.length ? <Button type="button" variant="outline" onClick={() => change({ query: "", filter: "all" })}>Clear filters</Button> : null}
       </div>}
     </section>

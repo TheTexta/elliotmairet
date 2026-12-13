@@ -98,7 +98,7 @@ export function UploadForm({ returnHref = "/admin/photos", automaticAlt = false 
 
   return (
       <section aria-label="Upload photograph" className="min-w-0 w-full max-w-3xl">
-        <p className="mb-5 max-w-prose text-sm leading-6">Choose an image and check its capture date. It becomes public when upload finishes. Missing text is generated afterwards; edit its title and description on its photo page.</p>
+        <p className="mb-5 max-w-prose text-sm leading-6">Uploads become public when complete. Check the capture date; missing text is generated afterwards and can be edited in Photos.</p>
         <form aria-label="Upload photograph" onSubmit={submit} ref={formRef}>
           <fieldset aria-busy={busy} className="grid min-w-0 grid-cols-1 gap-5 sm:grid-cols-2" disabled={busy || succeeded || retryPublication}>
             <FormField className="sm:col-span-2" label="Image">
@@ -190,7 +190,7 @@ export function UploadForm({ returnHref = "/admin/photos", automaticAlt = false 
                   <p className="font-medium uppercase">Uploaded</p>
                   <p className="mt-1">The photograph is now public.</p>
                   {state.status === "success" && state.automaticText === "queued" ? (
-                    <p className="mt-1">Your photo is uploaded. Text is generated next; use Photo tools to check progress.</p>
+                    <p className="mt-1">Text generation queued. Check progress in Photo tools.</p>
                   ) : null}
                 </div>
               </Notice>

@@ -141,7 +141,7 @@ const media = [
   { id: "2".repeat(64), store: "r2-published", path: "uploads/catalogue.jpg", filename: "Catalogue photograph.jpg", files: [{ ...mediaFile, path: "uploads/catalogue.jpg" }], references: [{ id: "fictional-0", filename: "Catalogue photograph.jpg" }], status: "referenced", reason: "Used by a catalogue photograph.", job: null, fingerprint: null },
   { id: "3".repeat(64), store: "r2-staging", path: "staging/recent.jpg", filename: "Active upload.jpg", files: [{ ...mediaFile, path: "staging/recent.jpg", store: "r2-staging" }], references: [], status: "waiting", reason: "An upload safety window is still active.", job: { ...mediaJob, not_before: "2099-01-01T00:00:00Z" }, fingerprint: null },
   { id: "4".repeat(64), store: "r2-published", path: "__image-sources/" + "f".repeat(64) + ".webp", filename: "Unowned-" + "long-name-".repeat(20) + ".webp", files: [{ ...mediaFile, path: "__image-sources/" + "f".repeat(64) + ".webp" }], references: [], status: "unknown", reason: "Editor ownership could not be verified.", job: null, fingerprint: null },
-  { id: "5".repeat(64), store: "supabase", path: "uploads/fictional-legacy.jpg", filename: "Legacy Supabase upload.jpg", files: [{ ...mediaFile, store: "supabase", path: "uploads/fictional-legacy.jpg" }], references: [], status: "inspect-only", reason: "Legacy Supabase files are inspect-only in Media because version-conditional removal and verified absence are unavailable. Photos and File maintenance remain separate workflows.", job: { ...mediaJob, storage_provider: "supabase", storage_path: "uploads/fictional-legacy.jpg" }, fingerprint: null }
+  { id: "5".repeat(64), store: "supabase", path: "uploads/fictional-legacy.jpg", filename: "Legacy Supabase upload.jpg", files: [{ ...mediaFile, store: "supabase", path: "uploads/fictional-legacy.jpg" }], references: [], status: "inspect-only", reason: "Legacy files are inspection-only; safe deletion is unavailable here.", job: { ...mediaJob, storage_provider: "supabase", storage_path: "uploads/fictional-legacy.jpg" }, fingerprint: null }
 ];
 function App() {
   const path = usePathname();
@@ -289,19 +289,20 @@ try {
     if (screenshots) await page.screenshot({ path: join(screenshots, `login-light-${width}.png`), fullPage: true });
     await page.goto(`${origin}/admin/media`, { waitUntil: "networkidle" });
     await page.getByRole("heading", { name: "Media", exact: true }).waitFor();
-    await page.getByRole("heading", { name: "Media is inspection-only", exact: true }).waitFor();
+    assert.equal(await page.locator("p").filter({ hasText: "Inspection only. File deletion is disabled." }).count(), 1, "The default-off policy is stated once");
+    assert.equal(await page.getByRole("heading", { name: "Media is inspection-only", exact: true }).count(), 0, "No repeated inspection warning");
     assert.equal(await page.getByRole("link", { name: "Media", exact: true }).getAttribute("aria-current"), "page");
     await page.getByLabel("Find media", { exact: true }).fill("Catalogue");
     await page.getByText("Catalogue photograph.jpg", { exact: true }).click();
     assert.equal(await page.getByRole("button", { name: "Permanently remove", exact: true }).count(), 0);
-    assert.ok(await page.getByRole("link", { name: "Inspect / withdraw Catalogue photograph.jpg in Photos" }).isVisible());
+    assert.ok(await page.getByRole("link", { name: "Open Catalogue photograph.jpg in Photos" }).isVisible());
     await page.getByLabel("Find media", { exact: true }).fill("");
     await page.getByLabel("Filter media", { exact: true }).selectOption("inspect-only");
     await page.getByText("Legacy Supabase upload.jpg", { exact: true }).click();
-    await page.getByText("Legacy Supabase files are inspect-only in Media because version-conditional removal and verified absence are unavailable.", { exact: false }).waitFor();
+    await page.getByText("Legacy files are inspection-only; safe deletion is unavailable here.", { exact: true }).waitFor();
     assert.equal(await page.locator("details").count(), 1, "Legacy files remain searchable/inspectable");
     assert.equal(await page.getByRole("button", { name: "Permanently remove", exact: true }).count(), 0, "Legacy Media has no removal control");
-    assert.ok(await page.getByRole("link", { name: "Open tracked file maintenance", exact: true }).isVisible(), "Established maintenance remains a separate link");
+    assert.ok(await page.locator("details").getByRole("link", { name: "File maintenance", exact: true }).isVisible(), "Established maintenance remains a separate link");
     assert.deepEqual(await page.evaluate(() => window.fixtureWrites), [], "Inspecting legacy Media dispatches nothing");
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `${width}px legacy Media overflow`);
     if (screenshots) await page.screenshot({ path: join(screenshots, `media-legacy-inspect-only-${width}.png`), fullPage: true });
@@ -314,11 +315,13 @@ try {
     assert.equal(await page.getByRole("button", { name: "Permanently remove", exact: true }).count(), 0, "Default-off component omits deletion controls even for an eligible R2 manifest");
     assert.equal(await page.getByRole("alertdialog").count(), 0);
     assert.deepEqual(await page.evaluate(() => window.fixtureWrites), [], "Default-off inspection dispatches nothing");
-    assert.ok(await page.getByRole("link", { name: "Open tracked file maintenance", exact: true }).isVisible());
+    assert.ok(await page.locator("details").getByRole("link", { name: "File maintenance", exact: true }).isVisible());
+    assert.equal(await page.locator("p").filter({ hasText: "Inspection only. File deletion is disabled." }).count(), 1, "Opening a record does not repeat the policy");
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `${width}px default-off Media overflow`);
     if (screenshots) await page.screenshot({ path: join(screenshots, `media-deletion-disabled-${width}.png`), fullPage: true });
     await page.goto(`${origin}/admin/media?deleteEnabled=1`, { waitUntil: "networkidle" });
-    assert.equal(await page.getByRole("heading", { name: "Media is inspection-only", exact: true }).count(), 0, "Enabled fixture removes the deployment-disabled notice");
+    assert.equal(await page.getByText("Inspection only. File deletion is disabled.", { exact: false }).count(), 0, "Enabled fixture removes the deployment-disabled notice");
+    await page.getByText("Only verified unused R2 files can be removed.", { exact: false }).waitFor();
     await page.getByLabel("Filter media", { exact: true }).selectOption("unused");
     await page.getByText("Unused upload.jpg", { exact: true }).click();
     await page.getByRole("button", { name: "Permanently remove", exact: true }).click();

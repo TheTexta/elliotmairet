@@ -70,6 +70,9 @@ Supabase to prerender routes and can fail if the database/schema is unavailable.
   above the photos; selected photos retain their marks. The footer links to
   Dexter Young's portfolio. Public
   typography, layout and styles are unchanged.
+- Admin copy keeps sign-in, catalogue and editing guidance brief. Media states its
+  inspection/deletion policy once; file details, usage, safety checks and removal
+  consequences remain available. Shared CMS sources and public copy are unchanged.
 - The shared CMS contact sheet preserves uncropped previews, capture-date order and stable lazy
   slots. Explicit selection can include every search match and export a
   spreadsheet-safe metadata preparation CSV; this does not import or save changes.

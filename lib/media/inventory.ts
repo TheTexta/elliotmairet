@@ -136,7 +136,7 @@ export function buildMediaInventory(
           : !ownership || !targetVerified ? "Editor ownership, storage target and cleanup coverage could not be verified. No removal is available."
             : "No catalogue use or active upload reservation. Tracked cleanup covers the files below.";
     const reason = root.store === "supabase"
-      ? `${references.length || active ? `${usageReason} ` : ""}Legacy Supabase files are inspect-only in Media because version-conditional removal and verified absence are unavailable. Photos and File maintenance remain separate workflows.`
+      ? `${references.length || active ? `${usageReason} ` : ""}Legacy files are inspection-only; safe deletion is unavailable here.`
       : usageReason;
     items.push({
       id, ...root, filename: references[0]?.filename ?? root.path.split("/").at(-1)!, files: ownedFiles,

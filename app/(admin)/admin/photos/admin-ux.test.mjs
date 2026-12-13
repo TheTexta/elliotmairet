@@ -574,6 +574,21 @@ test("login fields and submission stay locked while sign-in is pending", () => {
   }
 });
 
+test("login omits the repeated introduction and keeps access recovery help", async () => {
+  const { default: LoginPage } = load("../login/page.tsx", {
+    "@/lib/supabase/admin": { getAdminSession: async () => null },
+    "./login-form": { LoginForm: "login-form" },
+    "../admin-header": { AdminHeader: "admin-header" },
+    "../page-heading": { AdminPageHeading: "page-heading" },
+  });
+  const tree = await LoginPage();
+  assert.equal(find(tree, node => node.type === "page-heading").props.title, "Sign in");
+  assert.ok(find(tree, node => node.type === "login-form"));
+  assert.ok(find(tree, node => node.type === "summary" && node.props.children === "Trouble signing in?"));
+  assert.deepEqual(nodes(tree, node => node.type === "p").map(node => node.props.children),
+    ["Contact the site administrator for access or a password reset."]);
+});
+
 test("delete confirmation never calls the action on Cancel; confirmation dispatches once", async () => {
   for (const accepted of [false, true]) {
     let calls = 0, warning;
@@ -868,12 +883,12 @@ test("edit route authenticates first and shows catalogue visibility and palette-
   assert.equal(editor.props.automaticAlt, true); assert.equal(editor.props.returnHref, "/admin/photos?q=tree");
   const usageText = tree => nodes(find(tree, node => node.props?.["aria-label"] === "Visibility and usage"), node => node.type === "p" || node.type === "h2")
     .map(node => node.props.children).join(" ");
-  assert.match(usageText(tree), /Public photograph.*public archive.*photograph page.*sitemap.*no draft or hidden state/);
-  assert.match(usageText(tree), /Colour matching uses its extracted palette/);
+  assert.match(usageText(tree), /Public photograph.*Public in the archive.*photograph page.*sitemap.*No draft or hidden state/);
+  assert.match(usageText(tree), /Used in colour matching.*selected colours/);
   assert.match(usageText(tree), /Saving text updates public metadata, not the original image or its URL/);
   palette = [];
   calls.length = 0;
-  assert.match(usageText(await render(id)), /No extracted palette.*cannot appear in colour matches/);
+  assert.match(usageText(await render(id)), /No extracted palette.*excluded from colour matches/);
   assert.deepEqual(calls.map(([kind]) => kind), ["auth", "photo", "palette", "rpc"]);
   calls.length = 0; await assert.rejects(render("bad-id"), /not-found/); assert.deepEqual(calls, [["auth"]]);
   missing = true; await assert.rejects(render(id), /not-found/);
