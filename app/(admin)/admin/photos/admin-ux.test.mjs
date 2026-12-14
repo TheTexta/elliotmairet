@@ -14,9 +14,10 @@ const primitives = {
   "@/components/ui/textarea": { Textarea: "textarea" }, "@/components/ui/label": { Label: "label" },
   "@/components/ui/native-select": { NativeSelect: "select" },
   "@/components/ui/alert": { Alert: "div", AlertTitle: "div", AlertDescription: "div" },
-  "@/lib/shared-cms/react": { Action: "button", Notice: "div", Transfer: "transfer", Workspace: "workspace" },
+  "@/lib/shared-cms/react": { Action: "button", Notice: "div", Transfer: "transfer", Workspace: "workspace", Field: "cms-field", Select: "select", Checkbox: "cms-checkbox" },
   "./metadata-sheet": { metadataSheet },
   "../confirm-provider": { useAdminConfirm: () => async () => true },
+  "../action-label": { ActionLabel: "action-label" },
   "./unsaved-changes": { useUnsavedChanges() {}, hasUnsavedAdminChanges: () => false },
   "./palette-indicator": { PaletteIndicator: "span" },
   "./text-batch": textBatch,
@@ -327,12 +328,35 @@ test("saving one suggested draft refreshes only that draft, not dirty siblings",
   const editors = nodes(tree, node => typeof node.type === "function" && node.type.name === "DraftEditor");
   assert.equal(editors.length, 2);
   const siblingKey = editors[1].key;
-  updated = true; await editors[0].props.onSaved(); tree = render();
+  updated = true; await editors[0].props.onSaved("Private draft saved. No live text changed."); tree = render();
   const refreshed = nodes(tree, node => typeof node.type === "function" && node.type.name === "DraftEditor");
   assert.equal(query.photographId, "a");
   assert.equal(refreshed[0].props.draft.version, 2);
   assert.equal(refreshed[1].key, siblingKey);
   assert.equal(refreshed[1].props.draft, drafts[1]);
+  assert.ok(find(tree, node => node.props?.role === "status" && find(node, child => child.type === "span" && child.props.children === "Private draft saved. No live text changed.")), "Confirmation survives the refreshed draft key");
+});
+
+test("successful draft refresh shows its acknowledgement alongside an unrelated task error", async () => {
+  const h = hooks();
+  const draft = { id: "a", runId: "run", photographId: "a", version: 1, fields: {}, originalFields: {}, sources: {} };
+  const { PhotographTextReview } = load("./text-review.tsx", {
+    react: h.react, "@/lib/photographs/storage": {}, "@/lib/seo": {}, "./form-controls": {},
+    "./text-actions": {
+      listPhotographTextDraftsAction: async query => ({ drafts: [{ ...draft, version: query.photographId ? 2 : 1 }], total: 1 }),
+      getPhotographTextSnapshotAction: async () => ({ error: "Snapshot export failed. No download was created." }),
+    },
+  }, { sessionStorage: { getItem: () => null } });
+  const render = () => h.render(PhotographTextReview, { available: true });
+  let tree = render(); tree.props.onToggle({ currentTarget: { open: true } }); await h.settle(); tree = render();
+  find(tree, node => node.type === "button" && node.props.children === "Download catalogue snapshot").props.onClick();
+  await h.settle(); tree = render();
+  const editor = find(tree, node => typeof node.type === "function" && node.type.name === "DraftEditor");
+  await editor.props.onSaved("Private draft saved. No live text changed."); tree = render();
+  const feedback = find(tree, node => node.props?.role === "alert");
+  assert.ok(find(feedback, node => node.type === "span" && node.props.children ===
+    "Snapshot export failed. No download was created. Private draft saved. No live text changed."));
+  assert.equal(find(tree, node => typeof node.type === "function" && node.type.name === "DraftEditor").props.draft.version, 2);
 });
 
 function textReviewHarness({ automaticAlt = false, eligibleFields = ["title"] } = {}) {
@@ -361,7 +385,8 @@ function textReviewHarness({ automaticAlt = false, eligibleFields = ["title"] } 
     },
   });
   const render = () => h.render(PhotographTextReview, { available: true, automaticAlt });
-  const button = (tree, label) => find(tree, node => node.type === "button" && node.props.children === label);
+  const button = (tree, label) => find(tree, node => node.type === "button" && (node.props.children === label
+    || (node.props.children?.type === "action-label" && node.props.children.props.labels[node.props.children.props.active] === label)));
   return {
     render, button, tokens, preview, get guarded() { return guarded; },
     recoveryResponse(value) { recoveryResponse = value; }, rollbackResponse(value) { rollbackResponse = value; },
@@ -388,7 +413,7 @@ test("batch confirmation stays outside application; interrupted UI retains token
   assert.deepEqual(h.tokens, ["approval"]);
   assert.equal(h.guarded, true);
   assert.ok(h.button(tree, "Resume approved batch"));
-  assert.ok(find(tree, node => node.props?.role === "alert" && node.props.children.includes("approval token is retained")));
+  assert.ok(find(tree, node => node.props?.role === "alert" && find(node, child => child.type === "span" && typeof child.props.children === "string" && child.props.children.includes("approval token is retained"))));
   h.succeed();
   await h.button(tree, "Resume approved batch").props.onClick(); await h.settle(); tree = h.render();
   assert.deepEqual(h.tokens, ["approval", "approval"]);
@@ -415,7 +440,7 @@ for (const operation of ["recovery", "rollback"]) {
     assert.equal(h.guarded, true);
     assert.deepEqual(find(tree, node => node.type === "li").props.children, before);
     assert.equal(h.button(tree, "Resume approved batch").props.disabled, false);
-    assert.ok(find(tree, node => node.props?.role === "alert" && node.props.children.includes("approval and recorded results are retained")));
+    assert.ok(find(tree, node => node.props?.role === "alert" && find(node, child => child.type === "span" && typeof child.props.children === "string" && child.props.children.includes("approval and recorded results are retained"))));
   });
 }
 
@@ -558,9 +583,13 @@ test("dedicated editing starts open, retaining labelled secondary details", () =
 
 test("login fields and submission stay locked while sign-in is pending", () => {
   for (const pending of [false, true]) {
+    const loginAction = () => {};
     const { LoginForm } = load("../login/login-form.tsx", {
-      react: { useActionState: () => [{ error: "Sign-in failed. Try again." }, () => {}, pending] },
-      "../actions": { loginAction() {} },
+      react: { useRef: initial => ({ current: initial }), useLayoutEffect() {}, useActionState: action => {
+        assert.equal(action, loginAction, "Keep the server action directly bound");
+        return [{ error: "Sign-in failed. Try again." }, () => {}, pending];
+      } },
+      "../actions": { loginAction },
     });
     const tree = LoginForm();
     assert.equal(tree.props["aria-busy"], pending);
@@ -745,6 +774,88 @@ test("photo discard Cancel retains local edits; confirmed discard restores only 
   accepted = true;
   await find(tree, node => node.type === "button" && node.props.children === "Discard changes").props.onClick();
   tree = render(); assert.equal(named(tree, "title").props.value, photo.title);
+});
+
+test("photo actions reserve pending labels and retain filename confirmation and revision guards", async () => {
+  const h = hooks(); let release, warning;
+  const { PhotographEditForm } = load("./photograph-edit-form.tsx", {
+    react: h.react, "./text-actions": { savePhotographTextAction: () => new Promise(resolve => { release = resolve; }) },
+    "./form-controls": {}, "./delete-button": {}, "./photo-editor-state": state,
+    "../confirm-provider": { useAdminConfirm: () => async options => { warning = options; return false; } },
+  });
+  let photograph = photo;
+  const render = () => h.render(PhotographEditForm, { photograph });
+  let tree = render();
+  let save = find(tree, node => node.type === "button" && node.props.type === "submit");
+  assert.equal(save.props.loading, false, "Boolean loading reserves both strings on first render");
+  assert.equal(save.props.loadingLabel, "Saving…");
+  named(tree, "title").props.onChange({ target: { value: "Retain local title" } }); tree = render();
+  const submission = h.submit(new FormData()); tree = render();
+  save = find(tree, node => node.type === "button" && node.props.type === "submit");
+  assert.equal(save.props.loading, true);
+  assert.equal(find(tree, node => node.type === "fieldset").props.disabled, true);
+  release({ error: "Denied" }); await submission;
+  photograph = { ...photo, textRevision: 3 };
+  tree = render();
+  assert.equal(find(tree, node => node.type === "button" && node.props.type === "submit").props.disabled, true);
+  const latest = find(tree, node => node.type === "button" && node.props.children === "Load latest saved text");
+  assert.equal(latest.props.tone, "secondary");
+  await latest.props.onClick();
+  assert.match(warning.description, /2026-photo\.jpg/);
+  assert.equal(named(render(), "title").props.value, "Retain local title");
+});
+
+test("text review shared checkboxes preserve controlled inclusion, alt lock and invalidation", async () => {
+  const h = hooks();
+  const { PhotographTextReview } = load("./text-review.tsx", {
+    react: h.react, "@/lib/photographs/storage": {}, "@/lib/seo": {}, "./form-controls": {},
+    "./text-actions": { listPhotographTextDraftsAction: async () => ({ drafts: [], total: 0 }) },
+  });
+  const render = automaticAlt => h.render(PhotographTextReview, { available: true, automaticAlt });
+  let tree = render(true);
+  const checkboxes = nodes(tree, node => node.type === "cms-checkbox");
+  assert.equal(checkboxes.length, 3);
+  assert.equal(checkboxes[2].props.label, "Alt text");
+  assert.equal(checkboxes[2].props.disabled, true);
+  assert.equal(checkboxes[2].props.checked, false);
+  checkboxes[0].props.onChange({ target: { checked: false } });
+  tree = render(true);
+  assert.equal(nodes(tree, node => node.type === "cms-checkbox")[0].props.checked, false);
+  tree = render(false);
+  assert.equal(nodes(tree, node => node.type === "cms-checkbox")[2].props.checked, true);
+});
+
+test("photo form blocks same-turn submissions and releases its latch after rejection", async () => {
+  const h = hooks(); let release;
+  const { PhotographEditForm } = load("./photograph-edit-form.tsx", {
+    react: h.react, "./text-actions": { savePhotographTextAction: () => new Promise(resolve => { release = resolve; }) },
+    "./form-controls": {}, "./delete-button": {}, "./photo-editor-state": state,
+  });
+  const render = () => h.render(PhotographEditForm, { photograph: photo });
+  let tree = render();
+  named(tree, "title").props.onChange({ target: { value: "Edited" } }); tree = render();
+  const form = find(tree, node => node.type === "form");
+  let prevented = 0;
+  const event = { preventDefault() { prevented++; } };
+  form.props.onSubmit(event); form.props.onSubmit(event);
+  assert.equal(prevented, 1);
+  const submitting = h.submit(new FormData());
+  release({ error: "Denied" }); await submitting;
+  form.props.onSubmit(event);
+  assert.equal(prevented, 1, "A settled rejected save allows an intentional retry");
+});
+
+test("native reserved labels keep every footprint but only the active string accessible", () => {
+  const { ActionLabel } = load("../action-label.tsx");
+  for (const active of [0, 1, 2]) {
+    const tree = ActionLabel({ labels: ["Confirm", "Applying…", "Resume"], active });
+    const labels = nodes(tree, node => node.type === "span" && typeof node.props.children === "string");
+    assert.equal(labels.length, 3);
+    for (const [index, label] of labels.entries()) {
+      assert.equal(label.props["aria-hidden"], index !== active);
+      assert.equal(label.props.className.includes("invisible"), index !== active);
+    }
+  }
 });
 
 test("archive URL state retains search/filter, drops obsolete pages and restricts return destinations", () => {

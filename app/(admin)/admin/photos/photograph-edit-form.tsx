@@ -1,13 +1,12 @@
 "use client";
 
 import { Save } from "lucide-react";
-import { useActionState, useState } from "react";
+import { useActionState, useRef, useState } from "react";
 import { unstable_rethrow } from "next/navigation";
 import type { PhotographWithPalette } from "@/lib/photographs/types";
 import { photographCaption, type CaptionMode } from "@/lib/photographs/text";
 import { savePhotographTextAction } from "./text-actions";
 import { AdminInput, FormField } from "./form-controls";
-import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -24,6 +23,7 @@ export function PhotographEditForm({ photograph, automaticAlt = false, returnHre
   const available = photograph.textMetadataAvailable;
   const dirty = photoEditorDirty(editor);
   const altReadOnly = automaticAlt !== false;
+  const saving = useRef(false);
   const [state, action, pending] = useActionState(async (previous: { error?: string; message?: string; revision?: number }, form: FormData) => {
     try {
       const submitted = { ...editor.values };
@@ -38,6 +38,7 @@ export function PhotographEditForm({ photograph, automaticAlt = false, returnHre
       }
       return result;
     } catch (error) { unstable_rethrow(error); return { error: "Your changes could not be saved. They are still here; try again." }; }
+    finally { saving.current = false; }
   }, {});
   const refreshed = refreshPhotoEditor(editor, photograph, pending);
   if (refreshed !== editor) setEditor(refreshed);
@@ -61,12 +62,17 @@ export function PhotographEditForm({ photograph, automaticAlt = false, returnHre
 
   return <section aria-label={`Edit photo ${photograph.filename}`} className="min-w-0">
     {Object.values(editor.sources).includes("ai") ? <div className="mb-5"><Notice>Check generated text against the photograph, including names and places. Your edits are protected from bulk generation.</Notice></div> : null}
-    <form action={action} aria-label={`Edit text for ${photograph.filename}`} aria-busy={pending} className="grid min-w-0 gap-5 sm:grid-cols-2">
+    <form action={action} aria-label={`Edit text for ${photograph.filename}`} aria-busy={pending} className="grid min-w-0 gap-5 sm:grid-cols-2"
+      onSubmit={event => {
+        // Native disabled controls alone cannot stop same-turn requestSubmit.
+        if (saving.current || pending || !dirty || stale) { event.preventDefault(); return; }
+        saving.current = true;
+      }}>
       {available ? <><input type="hidden" name="textRevision" value={editor.revision} /><input type="hidden" name="manualFields" value={JSON.stringify(editor.manualFields)} /></> : <p className="text-sm sm:col-span-2">Caption editing is not available yet. Title, alt text and capture date can still be edited.</p>}
       <input type="hidden" name="sortOrder" value={photograph.sortOrder ?? ""} />
       {stale ? <Alert role="status" className="sm:col-span-2">
         <p>This photograph has newer saved text. Your unsaved edits have been kept; load the latest version before saving.</p>
-        <Button type="button" variant="outline" disabled={pending} onClick={discard}>Load latest saved text</Button>
+        <Action type="button" tone="secondary" disabled={pending} onClick={discard}>Load latest saved text</Action>
       </Alert> : null}
       <fieldset disabled={pending} className="contents">
         <FormField className="sm:col-span-2" label="Title">
@@ -117,10 +123,10 @@ export function PhotographEditForm({ photograph, automaticAlt = false, returnHre
           </div>
         </details>
         <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
-           <Action tone="primary" type="submit" disabled={!dirty || stale}>
-            <Save aria-hidden="true" size={15} />{pending ? "Saving…" : "Save changes"}
+           <Action tone="primary" type="submit" disabled={!dirty || stale} loading={pending} loadingLabel="Saving…">
+            <span className="inline-flex items-center gap-2"><Save aria-hidden="true" size={15} />Save changes</span>
            </Action>
-          {dirty ? <Button type="button" variant="outline" onClick={discard}>Discard changes</Button> : null}
+          {dirty ? <Action type="button" tone="secondary" onClick={discard}>Discard changes</Action> : null}
           {state.error && dirty ? <Alert variant="destructive"><AlertDescription>{state.error}</AlertDescription></Alert> : null}
           <p className="min-w-0 wrap-anywhere text-xs" role="status">
             {pending ? "Saving your changes…" : dirty ? "Unsaved changes" : state.message ?? "All changes saved"}

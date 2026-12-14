@@ -11,6 +11,8 @@ import postcss from "postcss";
 import tailwindcss from "@tailwindcss/postcss";
 import ts from "typescript";
 import { chromium } from "playwright";
+import { testCmsAdoption } from "./test-cms-adoption.mjs";
+import { testCmsSaveContracts } from "./test-cms-save-contracts.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const require = createRequire(import.meta.url);
@@ -23,7 +25,10 @@ const React = require("react");
 const subscribe = callback => { window.addEventListener("fixture-route", callback); return () => window.removeEventListener("fixture-route", callback); };
 exports.usePathname = () => React.useSyncExternalStore(subscribe, () => location.pathname);
 exports.useSearchParams = () => new URLSearchParams(React.useSyncExternalStore(subscribe, () => location.search));
-exports.useRouter = () => ({ refresh() {} });
+exports.useRouter = () => ({ refresh() {
+  window.fixtureRefreshes++;
+  return new Promise(resolve => { window.fixtureRefreshRelease = () => { window.fixtureCompleteInventory?.(); resolve(); }; });
+} });
 exports.unstable_rethrow = () => {};
 `);
 addMock("next/link", `
@@ -48,18 +53,95 @@ module.exports = new Proxy({}, { get: (_, name) => name === "__esModule" ? false
 } });
 `);
 // Import only the real Radix primitives used here, not the whole barrel.
-addMock("radix-ui", `exports.Slot = require("@radix-ui/react-slot"); exports.Label = require("@radix-ui/react-label"); exports.AlertDialog = require("@radix-ui/react-alert-dialog");`);
+addMock("radix-ui", `exports.Slot = require("@radix-ui/react-slot"); exports.Label = require("@radix-ui/react-label"); exports.AlertDialog = require("@radix-ui/react-alert-dialog"); exports.Separator = require("@radix-ui/react-separator");`);
 addMock("@/lib/photographs/storage", `exports.photographUrl = () => window.fixtureImage;`);
 addMock("@/lib/photographs/upload-date", `exports.detectUploadDate = async () => ({ value: "2026-12-01", source: "metadata" });`);
 addMock(join(admin, "actions.ts"), `
-exports.loginAction = async () => ({ error: "Fixture sign-in denied. No real authentication." });
+exports.loginAction = async (previous,data) => {
+  if(window.fixtureHoldLogin) {
+    window.fixtureWrites.push({kind:"login",fields:[...data.keys()]});
+    if(!window.fixtureDrain) await new Promise(resolve=>window.fixtureGates.push(resolve));
+  }
+  return {error:"Fixture sign-in denied. No real authentication."};
+};
 exports.signOutAction = async () => { window.fixtureWrites.push("signout"); };
+exports.updateSiteContentAction = async (previous,data) => {
+  window.fixtureWrites.push({kind:"content-save",payload:Object.fromEntries(data)});
+  if(!window.fixtureDrain) await new Promise(resolve=>window.fixtureGates.push(resolve));
+  return window.fixtureSuccess ? {message:"Fixture site content saved."} : {error:"Fixture content denied. Your edits remain."};
+};
+exports.retryStorageCleanupAction = async () => {
+  window.fixtureWrites.push({kind:"cleanup"});
+  if(!window.fixtureDrain) await new Promise(resolve=>window.fixtureGates.push(resolve));
+  return {error:"Fixture cleanup denied. Review file maintenance."};
+};
 `);
 addMock(join(admin, "photos/text-actions.ts"), `
-exports.savePhotographTextAction = async () => { window.fixtureWrites.push("save"); return { error: "Fixture save failed. Your edits remain." }; };
+exports.getPhotographTextSnapshotAction = async () => ({error:"Fixture export denied. No snapshot was downloaded."});
+exports.acceptPhotographTextDraftFieldAction = async (id,version,field,revision) => {
+  window.fixtureWrites.push({kind:"live-replacement",id,version,field,revision});
+  if(!window.fixtureDrain) await new Promise(resolve=>window.fixtureGates.push(resolve));
+  return {error:"Fixture live replacement denied. No live text changed."};
+};
+exports.savePhotographTextAction = async (id, previous, data) => {
+  window.fixtureWrites.push({ kind: "save", id, payload: Object.fromEntries(data) });
+  if(!window.fixtureDrain) await new Promise(resolve => { window.fixtureSaveRelease = resolve; });
+  window.fixtureResolved++;
+  return window.fixtureSaveSuccess ? { message: "Fixture text saved.", revision: Number(data.get("textRevision")) + 1 } : { error: "Fixture save failed. Your edits remain." };
+};
+exports.listPhotographTextDraftsAction = async () => ({drafts:[window.fixtureDraftRecord],total:1});
+exports.getPhotographTextBatchAction=async token=>({preview:{
+  token,runId:"fixture-run",expiresAt:"2099-01-01",rows:[{draftId:"draft-1",filename:"Fixture mountain photograph.jpg",status:"ready",eligibleFields:["title"],protectedFields:[],before:{title:"Before",description:null,alt_text:null},after:{title:"After",description:null,alt_text:null}}]
+},results:[],done:false});
+exports.applyPhotographTextBatchAction=async token=>{
+  window.fixtureWrites.push({kind:"batch-apply",token});
+  if(!window.fixtureDrain)await new Promise(resolve=>window.fixtureGates.push(resolve));
+  return {error:"Fixture batch interrupted; approval retained."};
+};
+exports.previewPhotographTextBatchAction = async (run, fields) => {
+  window.fixturePreviewFields = fields;
+  return { preview: { token: "fixture-approval", runId: run, expiresAt: "2099-01-01", rows: [{
+    draftId: "draft-1", filename: "Fixture mountain photograph.jpg", status: "ready",
+    eligibleFields: fields, protectedFields: [], before: { title: "Before" }, after: { title: "After" }
+  }] } };
+};
+exports.savePhotographTextDraftAction = async (id, version, fields, resolved) => {
+  window.fixtureDraftPayload = { id, version, fields, resolved };
+  window.fixtureWrites.push({kind:"draft-save",id,version,fields,resolved});
+  if(window.fixtureDraftDelayed&&!window.fixtureDrain) await new Promise(resolve=>window.fixtureGates.push(resolve));
+  window.fixtureResolved++;
+  if(window.fixtureSuccess) {
+    window.fixtureDraftRecord={...window.fixtureDraftRecord,version:version+1,fields,notesResolved:resolved};
+    return {message:"Fixture private draft saved. Nothing published."};
+  }
+  return { error: "Fixture private draft denied. Your edits remain." };
+};
 `);
+addMock("@/lib/seo", `exports.photographPath = filename => "/gallery/" + encodeURIComponent(filename);`);
 addMock(join(admin, "photos/photo-page-actions.ts"), `
-exports.removePhotographAndReturnAction = async () => { window.fixtureWrites.push("remove"); throw Error("Fixture uncertain removal"); };
+exports.removePhotographAndReturnAction = async () => {
+  window.fixtureWrites.push({kind:"photo-remove"});
+  if(!window.fixtureDrain) await new Promise(resolve=>window.fixtureGates.push(resolve));
+  throw Error("Fixture uncertain removal");
+};
+`);
+addMock(join(admin,"photos/automatic-text-actions.ts"), `
+exports.getAutomaticTextStatusAction=async()=>({status:window.fixtureSummary});
+exports.refreshAutomaticTextStatusAction=async()=>{
+  window.fixtureWrites.push({kind:"check-progress"});
+  if(!window.fixtureDrain)await new Promise(resolve=>window.fixtureGates.push(resolve));
+  return {error:"Fixture progress could not be confirmed."};
+};
+exports.retryAutomaticTextAction=async()=>{
+  window.fixtureWrites.push({kind:"paid-retry"});
+  if(!window.fixtureDrain)await new Promise(resolve=>window.fixtureGates.push(resolve));
+  return {error:"Fixture retry not queued."};
+};
+exports.setDescriptionAltAction=async()=>{
+  window.fixtureWrites.push({kind:"alt-setting"});
+  if(!window.fixtureDrain)await new Promise(resolve=>window.fixtureGates.push(resolve));
+  return {error:"Fixture setting denied."};
+};
 `);
 addMock(join(admin, "media/actions.ts"), `
 exports.removeUnusedMediaAction = async (id, fingerprint, previous, data) => {
@@ -126,9 +208,33 @@ const { PhotographEditForm } = require(${JSON.stringify(join(admin, "photos/phot
 const { UploadForm } = require(${JSON.stringify(join(admin, "photos/upload-form.tsx"))});
 const { LoginForm } = require(${JSON.stringify(join(admin, "login/login-form.tsx"))});
 const { MediaLibrary } = require(${JSON.stringify(join(admin, "media/media-library.tsx"))});
+const { PhotographTextReview } = require(${JSON.stringify(join(admin, "photos/text-review.tsx"))});
+const { ContentForm } = require(${JSON.stringify(join(admin, "content/content-form.tsx"))});
+const { PhotographProgress } = require(${JSON.stringify(join(admin, "photos/photograph-progress.tsx"))});
+const { CleanupRetryButton } = require(${JSON.stringify(join(admin, "photos/cleanup-retry-button.tsx"))});
+const AutomaticTextStatus = require(${JSON.stringify(join(admin, "photos/automatic-text-status.tsx"))}).default;
 const { usePathname } = require("next/navigation");
 window.fixtureImage = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="900" height="600"><rect width="900" height="600" fill="#b8aa8e"/><path d="M0 490L350 140 900 600H0" fill="#4b5148"/><circle cx="700" cy="130" r="65" fill="#e1ce92"/></svg>');
-window.fixtureWrites = [];
+window.fixtureWrites = []; window.fixtureRefreshes = 0; window.fixtureGates = []; window.fixtureResolved = 0;
+// A second real async transition lets the save provider settle before the
+// actual committed pending render settles. This is not a callback hook double.
+window.fixtureHoldConcurrent = () => {
+  window.fixtureConcurrentHeld = true;
+  React.startTransition(async () => {
+    await new Promise(resolve => { window.fixtureConcurrentRelease = resolve; });
+    window.fixtureConcurrentHeld = false;
+  });
+};
+window.fixtureDraftRecord={
+  id:"draft-1",runId:"fixture-run",photographId:"fictional-0",filename:"Fixture mountain photograph.jpg",
+  storagePath:"uploads/fixture.jpg",version:1,baselineRevision:1,currentRevision:1,status:"pending",
+  sources:{title:"ai",description:"manual",alt_text:"ai"},notesResolved:false,
+  fields:{title:"Draft title",description:"Draft description",altText:"Draft alt",filenameSuggestion:"mountain",uncertainties:["Check mountain name"]},
+  originalFields:{title:"AI title",description:"AI description",altText:"AI alt"}
+};
+window.fixtureSummary={enabled:true,serverConfigured:true,descriptionAltEnabled:false,descriptionAltRevision:1,
+  counts:{failed:1},month:"2026-12",committedMicros:0,budgetMicros:5000000,
+  jobs:[{id:"fixture-job",photographId:"fictional-0",filename:"Fixture pending photograph.jpg",status:"failed",attempts:1,updatedAt:"2026-12-01T00:00:00Z"}]};
 const photo = { id: "fictional-0", filename: "Elliot review photograph.jpg", title: "Mountain study", description: "A mountain beneath a pale sky.",
  altText: "Mountain slopes beneath the sun", capturedAt: "2026-12-01", width: 900, height: 600, storagePath: "uploads/fictional.jpg",
  captionMode: "description", customCaption: "", textRevision: 1, textMetadataAvailable: true,
@@ -145,13 +251,26 @@ const media = [
 ];
 function App() {
   const path = usePathname();
+  const [fixtureRender,setFixtureRender] = React.useState(0);
+  window.fixtureRerender = () => setFixtureRender(value => value + 1);
+  const [currentPhoto, setPhoto] = React.useState(photo);
+  const [inventoryComplete, setInventoryComplete] = React.useState(false);
+  window.fixtureUpdatePhoto = update => setPhoto(current => ({ ...current, ...update }));
+  window.fixtureCompleteInventory = () => setInventoryComplete(true);
   // Synthetic fixture opt-in only. The real app reads a server-only environment switch.
   const deleteEnabled = new URLSearchParams(location.search).get("deleteEnabled") === "1";
   if (path.includes("login")) return <AdminConfirmBoundary><AdminHeader anonymous><main className="admin-page"><AdminPageHeading title="Sign in" /><div className="mx-auto max-w-sm"><LoginForm /></div></main></AdminHeader></AdminConfirmBoundary>;
-  return <AdminConfirmBoundary><AdminWorkspace><main className="admin-page">
-    {path.endsWith("/media") ? <><AdminPageHeading tabTitle title="Media" /><MediaLibrary {...(deleteEnabled ? { deletionEnabled: true } : {})} inventory={location.search.includes("partial") ? { items: media.map(item => ({ ...item, status: item.status === "unused" ? "unknown" : item.status, fingerprint: null })), issues: ["Fixture incomplete registry; removal disabled."] } : { items: media, issues: [] }} /></>
+  return <AdminConfirmBoundary><AdminWorkspace><main className="admin-page" data-fixture-render={fixtureRender}>
+    {path.endsWith("/media") ? <><AdminPageHeading tabTitle title="Media" /><MediaLibrary {...(deleteEnabled ? { deletionEnabled: true } : {})} inventory={location.search.includes("partial") && !inventoryComplete ? { items: media.map(item => ({ ...item, status: item.status === "unused" ? "unknown" : item.status, fingerprint: null })), issues: ["Fixture incomplete registry; removal disabled."] } : { items: media, issues: [] }} /></>
+      : path.endsWith("/content") ? <><AdminPageHeading tabTitle title="Site content" /><ContentForm initialContent={{seoTitle:"Fixture site title",footerText:"Fixture public footer."}} /></>
+      : path.endsWith("/progress-fixture") ? <div className="space-y-8">
+        <PhotographProgress photographId="fictional-0" initialStatus={window.fixtureSummary} />
+        <section aria-label="Automatic text fixture"><AutomaticTextStatus initialStatus={window.fixtureSummary} /></section>
+        <section aria-label="Cleanup fixture"><CleanupRetryButton storagePath="uploads/fixture-unused.jpg" /></section>
+      </div>
+      : path.endsWith("/tools") ? <><AdminPageHeading tabTitle title="Photo tools" /><PhotographTextReview available automaticAlt={new URLSearchParams(location.search).get("automaticAlt") !== "off"} /></>
       : path.endsWith("/upload") ? <><AdminPageHeading tabTitle title="Upload photograph" backHref="/admin/photos" /><UploadForm automaticAlt /></>
-      : path.endsWith("/edit") ? <><AdminPageHeading title="Edit photograph" /><div className="grid gap-8 lg:grid-cols-2"><img alt="Selected photograph" src={window.fixtureImage} className="w-full" /><PhotographEditForm photograph={photo} automaticAlt /></div></>
+      : path.endsWith("/edit") ? <><AdminPageHeading title="Edit photograph" /><div className="grid gap-8 lg:grid-cols-2"><img alt="Selected photograph" src={window.fixtureImage} className="w-full" /><PhotographEditForm photograph={currentPhoto} automaticAlt /></div></>
       : <PhotographArchive photographs={photos} automaticAlt />}
   </main></AdminWorkspace></AdminConfirmBoundary>;
 }
@@ -259,6 +378,8 @@ try {
     assert.equal(await page.getByRole("button", { name: "Discard changes", exact: true }).evaluate(node => document.activeElement === node), true, "Cancellation restores editor focus");
     assert.equal(await page.locator('input[name="title"]').inputValue(), "Preserve my unfinished edit");
     await page.getByRole("button", { name: "Save changes", exact: true }).click();
+    await page.waitForFunction(() => Boolean(window.fixtureSaveRelease));
+    await page.evaluate(() => window.fixtureSaveRelease());
     await page.getByText("Fixture save failed. Your edits remain.").waitFor();
     assert.equal(await page.locator('input[name="title"]').inputValue(), "Preserve my unfinished edit");
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `${width}px editor overflow`);
@@ -329,7 +450,9 @@ try {
     if (screenshots) await page.screenshot({ path: join(screenshots, `media-confirmation-${width}.png`), fullPage: true });
     await page.getByRole("button", { name: "Cancel", exact: true }).click();
     assert.deepEqual(await page.evaluate(() => window.fixtureWrites), [], "Media Cancel never dispatches");
-    await page.waitForFunction(() => document.activeElement?.textContent === "Permanently remove");
+    await page.getByRole("alertdialog").waitFor({ state: "detached" });
+    await page.waitForFunction(node => document.activeElement === node,
+      await page.getByRole("button", { name: "Permanently remove", exact: true }).elementHandle());
     await page.evaluate(() => { window.fixtureMediaError = true; });
     await page.getByRole("button", { name: "Permanently remove", exact: true }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "Permanently remove", exact: true }).click();
@@ -374,6 +497,8 @@ try {
   await page.emulateMedia({ colorScheme: "light" });
   assert.equal(await page.locator(".cms").evaluate(node => getComputedStyle(node).backgroundColor), "rgb(255, 255, 255)", "System follows light preference");
   if (screenshots) await page.screenshot({ path: join(screenshots, "archive-system-320-200.png"), fullPage: true });
+  await testCmsAdoption({ page, origin, screenshots });
+  await testCmsSaveContracts({ page, origin, screenshots });
   assert.deepEqual(errors, [], "No browser errors");
   assert.deepEqual(blocked, [], "No external or unexpected requests");
   console.log("CMS browser: all offline assertions passed; zero external requests.");

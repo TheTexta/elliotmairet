@@ -84,6 +84,18 @@ Supabase to prerender routes and can fail if the database/schema is unavailable.
 - Admin copy keeps sign-in, catalogue and editing guidance brief. Media states its
   inspection/deletion policy once; file details, usage, safety checks and removal
   consequences remain available. Shared CMS sources and public copy are unchanged.
+- Photograph, site-content and private-draft saves reserve their pending labels
+  and guard duplicate submissions, including pending rerenders and the interval
+  between response settlement and the pending render's completion. Failed saves retain
+  local text; private-draft confirmation survives its version refresh. Inventory,
+  progress and removal actions reserve their labels too. Native removal/upload
+  labels retain persistent icons and recovery-specific wording; upload progress
+  still enters normal page flow. Loading labels identify only the active save or
+  progress check; sibling live replacement, paid retry and setting changes retain
+  aggregate locks without mislabelling those actions. A saved draft confirmation
+  stays visible alongside any unrelated review-task error. Media filters use bound shared fields,
+  and simple text-review choices use shared checkboxes without changing alt-text
+  ownership or batch approval invalidation.
 - The shared CMS contact sheet preserves uncropped previews, capture-date order and stable lazy
   slots. Explicit selection can include every search match and export a
   spreadsheet-safe metadata preparation CSV; this does not import or save changes.
@@ -129,6 +141,8 @@ requests and do not load environment files. The gallery fixture compares all
 273 reserved slots with the former eager policy and enforces fewer than 40
 initial thumbnail requests at 390×844, including a no-JavaScript fallback check.
 It is not a live-catalogue measurement.
+Set `CMS_TEST_SCREENSHOTS` to an external directory to retain CMS workflow
+captures and measured idle/pending rectangles at 320, 390, 768 and 1440px.
 See the [development guide](docs/development.md#checks-and-rollout-boundary)
 for individual suites and isolated database tests.
 

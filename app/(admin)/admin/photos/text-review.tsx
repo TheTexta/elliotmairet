@@ -13,6 +13,8 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
+import { Action, Checkbox } from "@/lib/shared-cms/react";
+import { ActionLabel } from "../action-label";
 import { useAdminConfirm } from "../confirm-provider";
 import {
   acceptPhotographTextDraftFieldAction, applyPhotographTextBatchAction,
@@ -49,18 +51,23 @@ export function PhotographTextReview({ available, automaticAlt = false }: { avai
   const [fields, setFields] = useState<TextField[]>([...textFields]);
   const [batch, dispatchBatch] = useReducer(textBatchReducer, emptyTextBatch);
   const applying = useRef(false);
+  const working = useRef(false);
+  const [applyingBatch, setApplyingBatch] = useState(false);
   const { preview, results } = batch;
   const started = batch.phase === "applying" || batch.phase === "interrupted" || batch.phase === "complete";
   const done = batch.phase === "complete";
   const [recoveryToken, setRecoveryToken] = useState("");
   const [dirtyIds, setDirtyIds] = useState<string[]>([]);
   const [message, setMessage] = useState("");
+  const [pendingMessage, setPendingMessage] = useState("");
   const [error, setError] = useState("");
   const [pending, startTransition] = useTransition();
+  const feedback = [error, message].filter(Boolean).join(" ");
   const locked = textBatchLocked(batch);
   const altReadOnly = automaticAlt !== false;
   useUnsavedChanges(locked || pending);
   const markDirty = useCallback((id: string, dirty: boolean) => {
+    if (dirty) setMessage("");
     setDirtyIds(current => dirty ? current.includes(id) ? current : [...current, id] : current.filter(value => value !== id));
   }, []);
 
@@ -68,11 +75,16 @@ export function PhotographTextReview({ available, automaticAlt = false }: { avai
     dispatchBatch({ type: "release" });
   }
 
-  function task(work: () => Promise<void>) {
+  function task(work: () => Promise<void>, batchOperation = false) {
+    if (working.current) return;
+    working.current = true;
+    setApplyingBatch(batchOperation);
+    setPendingMessage(feedback || "Ready to review.");
     setError(""); setMessage("");
     startTransition(async () => {
       try { await work(); }
       catch (reason) { setError(reason instanceof Error ? reason.message : "The operation could not be completed. Try again."); }
+      finally { working.current = false; setApplyingBatch(false); }
     });
   }
 
@@ -87,12 +99,13 @@ export function PhotographTextReview({ available, automaticAlt = false }: { avai
     task(async () => { await load(nextOffset, nextFilter); setFilter(nextFilter); invalidate(); setPageVersion(current => current + 1); });
   }
 
-  async function refreshSavedDraft(savedDraft: PhotographTextDraft) {
+  async function refreshSavedDraft(savedDraft: PhotographTextDraft, confirmation?: string) {
     const result = await listPhotographTextDraftsAction({ runId: savedDraft.runId, photographId: savedDraft.photographId, filter: "all" });
     const updated = result.drafts?.find(draft => draft.id === savedDraft.id);
     if (result.error || !updated) throw new Error("The change was saved, but its latest version could not be loaded. Refresh suggestions before editing it again; other unsaved drafts are still here.");
     // Refresh only this record. Reloading the page would remount dirty siblings.
     setDrafts(current => current.map(draft => draft.id === updated.id ? updated : draft));
+    if (confirmation) setMessage(confirmation);
   }
 
   async function importFile(file: File) {
@@ -174,13 +187,16 @@ export function PhotographTextReview({ available, automaticAlt = false }: { avai
             </NativeSelect></FormField>
             <Button variant="outline" disabled={pending || locked} type="button" onClick={() => loadPage(0)}>Refresh suggestions</Button>
           </div>
-          <div role={error ? "alert" : "status"} aria-live="polite" className="wrap-anywhere text-sm">{error || message || (pending ? "Working…" : "Ready to review.")}</div>
+          <div role={error ? "alert" : "status"} aria-live="polite" className="grid wrap-anywhere text-sm">
+            {pending ? <span aria-hidden="true" className="invisible col-start-1 row-start-1">{pendingMessage}</span> : null}
+            <span className="col-start-1 row-start-1">{feedback || (pending ? "Working…" : "Ready to review.")}</span>
+          </div>
           <p className="text-xs">{total ? `${offset + 1}–${Math.min(offset + drafts.length, total)} of ${total} suggestions` : "No suggestions match this filter. Previously applied text is available under All suggestions; open a photograph in Photos to edit its live text."} {dirtyIds.length ? "Save or discard draft edits before previewing a batch." : ""}</p>
           <fieldset disabled={pending || locked} className="min-w-0 space-y-4">
             <legend className="sr-only">Private draft records</legend>
             {drafts.map(draft => <DraftEditor automaticAlt={automaticAlt} key={`${pageVersion}:${draft.id}:${draft.version}`} draft={draft} selected={selection.includes(draft.id)} onSelect={selected => {
               setSelection(current => selected ? [...current, draft.id] : current.filter(id => id !== draft.id)); invalidate();
-            }} onDirty={markDirty} onEdit={invalidate} onSaved={() => refreshSavedDraft(draft)} />)}
+            }} onDirty={markDirty} onEdit={invalidate} onSaved={confirmation => refreshSavedDraft(draft, confirmation)} />)}
           </fieldset>
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" type="button" disabled={pending || locked || offset === 0} onClick={() => loadPage(Math.max(0, offset - 50))}>Previous 50</Button>
@@ -192,9 +208,9 @@ export function PhotographTextReview({ available, automaticAlt = false }: { avai
             <legend className="px-1 text-xs uppercase">Bulk application</legend>
             <p className="text-xs">{selection.length ? `${selection.length} selected drafts across loaded pages.` : "No selection: preview all drafts in the specified run, not just this page."} Manual fields and unresolved conflicts are excluded.</p>
             {altReadOnly ? <p className="text-xs">{automaticAlt === null ? "Alt text settings are unavailable. Use Check progress before applying alt text." : "Alt text is read-only while automatic alt text is enabled. Apply titles/descriptions instead; changed source text queues fresh alt text."}</p> : null}
-            <div className="flex flex-wrap gap-3">{textFields.map(field => <Label key={field} className="flex min-h-11 items-center gap-2"><input type="checkbox" disabled={altReadOnly && field === "alt_text"} checked={fields.includes(field) && !(altReadOnly && field === "alt_text")} onChange={event => {
+            <div className="flex flex-wrap gap-3">{textFields.map(field => <Checkbox key={field} label={fieldLabels[field]} disabled={altReadOnly && field === "alt_text"} checked={fields.includes(field) && !(altReadOnly && field === "alt_text")} onChange={event => {
               setFields(current => event.target.checked ? [...current, field] : current.filter(value => value !== field)); invalidate();
-            }} />{fieldLabels[field]}</Label>)}</div>
+            }} />)}</div>
             <Button type="button" variant="outline" disabled={!runId.trim() || !fields.length || !!dirtyIds.length} onClick={() => task(async () => {
                const result = await previewPhotographTextBatchAction(runId.trim(), fields.filter(field => !altReadOnly || field !== "alt_text"), selection.length ? selection : undefined);
               if (result.error || !result.preview) throw new Error(result.error ?? "No preview was returned.");
@@ -236,12 +252,12 @@ export function PhotographTextReview({ available, automaticAlt = false }: { avai
             </div>
             <div className="flex flex-wrap gap-2">
               {altReadOnly && preview.rows.some(row => row.eligibleFields.includes("alt_text")) ? <p className="text-xs">This approval includes alt text. Create a new title/description-only preview, or confirm automatic alt text is off before applying it.</p> : null}
-              <Button type="button" disabled={pending || done || !preview.rows.some(row => row.eligibleFields.length) || (altReadOnly && preview.rows.some(row => row.eligibleFields.includes("alt_text")))} onClick={async () => {
+              <Button type="button" aria-busy={applyingBatch} disabled={pending || done || !preview.rows.some(row => row.eligibleFields.length) || (altReadOnly && preview.rows.some(row => row.eligibleFields.includes("alt_text")))} onClick={async () => {
                 // Open the dialog outside the async transition: waiting for a
                 // decision inside that transition can defer the dialog itself.
                 if (!started && !await confirm({ title: "Apply approved text changes?", description: `Apply this exact preview for run ${preview.runId}? Only eligible fields will change; manual fields and conflicts are excluded.`, confirmLabel: "Apply eligible fields" })) return;
-                task(apply);
-              }}>{pending && started ? "Applying…" : started ? "Resume approved batch" : "Confirm and apply eligible fields"}</Button>
+                task(apply, true);
+              }}><ActionLabel labels={["Confirm and apply eligible fields", "Applying…", "Resume approved batch"]} active={applyingBatch ? 1 : started ? 2 : 0} /></Button>
               <Button variant="outline" type="button" disabled={pending || !started} onClick={async () => {
                 if (!await confirm({ title: "Roll back this batch?", description: "Only unchanged applied fields are restored. Newer manual edits remain protected.", confirmLabel: "Roll back unchanged fields", destructive: true })) return;
                 task(async () => {
@@ -263,7 +279,7 @@ export function PhotographTextReview({ available, automaticAlt = false }: { avai
 
 function DraftEditor({ draft, selected, onSelect, onDirty, onEdit, onSaved, automaticAlt = false }: {
   draft: PhotographTextDraft; selected: boolean; onSelect: (selected: boolean) => void;
-  onDirty: (id: string, dirty: boolean) => void; onEdit: () => void; onSaved: () => Promise<void>;
+  onDirty: (id: string, dirty: boolean) => void; onEdit: () => void; onSaved: (confirmation?: string) => Promise<void>;
   automaticAlt?: boolean | null;
 }) {
   const confirm = useAdminConfirm();
@@ -271,17 +287,23 @@ function DraftEditor({ draft, selected, onSelect, onDirty, onEdit, onSaved, auto
   const [resolved, setResolved] = useState(draft.notesResolved);
   const [saved, setSaved] = useState({ fields: draft.fields, resolved: draft.notesResolved });
   const [pending, startTransition] = useTransition();
+  const [savingDraft, setSavingDraft] = useState(false);
   const [error, setError] = useState("");
-  const [message, setMessage] = useState("");
+  const acting = useRef(false);
   const dirty = JSON.stringify({ fields, resolved }) !== JSON.stringify(saved);
   useUnsavedChanges(dirty || pending);
   useEffect(() => { onDirty(draft.id, dirty || pending); return () => onDirty(draft.id, false); }, [draft.id, dirty, pending, onDirty]);
 
-  function task(work: () => Promise<void>) {
-    setError(""); setMessage("");
+  function task(work: () => Promise<void>, saving = false) {
+    if (acting.current || pending) return;
+    acting.current = true;
+    // Retain the requested operation until React's pending render settles.
+    setSavingDraft(saving);
+    setError("");
     startTransition(async () => {
       try { await work(); }
       catch (reason) { setError(reason instanceof Error ? reason.message : "The operation failed. Your edits are retained."); }
+      finally { acting.current = false; }
     });
   }
 
@@ -294,12 +316,15 @@ function DraftEditor({ draft, selected, onSelect, onDirty, onEdit, onSaved, auto
       <summary className="min-h-11 cursor-pointer py-3 text-xs">Review draft · version {draft.version} · revision {draft.baselineRevision} → {draft.currentRevision}</summary>
       <form className="grid min-w-0 gap-3 sm:grid-cols-2" aria-busy={pending} onSubmit={event => {
         event.preventDefault();
+        if (!dirty) return;
         task(async () => {
           const result = await savePhotographTextDraftAction(draft.id, draft.version, fields, resolved);
           if (result.error) throw new Error(result.error);
-          setSaved({ fields, resolved }); setMessage(result.message ?? "Private draft saved. No live text changed.");
-          await onSaved();
-        });
+          setSaved({ fields, resolved });
+          // Version refresh remounts this draft. Announce its confirmation once
+          // in the existing parent status, which survives that remount.
+          await onSaved(result.message ?? "Private draft saved. No live text changed.");
+        }, true);
       }}>
         <fieldset disabled={pending} className="contents">
           {textFields.map(field => <div key={field} className="min-w-0 space-y-2 sm:col-span-2">
@@ -314,7 +339,7 @@ function DraftEditor({ draft, selected, onSelect, onDirty, onEdit, onSaved, auto
               task(async () => {
                 const result = await acceptPhotographTextDraftFieldAction(draft.id, draft.version, field, draft.currentRevision);
                 if (result.error) throw new Error(result.error);
-                setMessage(result.message ?? "AI suggestion applied."); onEdit(); await onSaved();
+                onEdit(); await onSaved(result.message ?? "AI suggestion applied.");
               });
             }}>Replace live {fieldLabels[field].toLowerCase()} with original AI suggestion</Button>
           </div>)}
@@ -324,17 +349,17 @@ function DraftEditor({ draft, selected, onSelect, onDirty, onEdit, onSaved, auto
           <div className="min-w-0 space-y-2 text-xs sm:col-span-2">
             <p>Private uncertainty notes</p>
             {fields.uncertainties.length ? <ul className="list-disc space-y-1 pl-4">{fields.uncertainties.map((note, index) => <li key={index} className="wrap-anywhere">{note}</li>)}</ul> : <p>No uncertainty notes.</p>}
-            <Label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={resolved} onChange={event => { setResolved(event.target.checked); onEdit(); }} />Notes reviewed and resolved</Label>
+            <Checkbox label="Notes reviewed and resolved" checked={resolved} onChange={event => { setResolved(event.target.checked); onEdit(); }} />
             <p>Edited suggestions become manual-owned when applied. Save draft edits before using an original AI suggestion or creating a bulk preview.</p>
           </div>
           <div className="flex flex-wrap gap-2 sm:col-span-2">
-            <Button variant="outline" type="submit" disabled={!dirty}>{pending ? "Saving…" : "Save private draft"}</Button>
+            <Action tone="secondary" type="submit" disabled={!dirty} loading={pending && savingDraft} loadingLabel="Saving…">Save private draft</Action>
             <Button variant="outline" type="button" disabled={!dirty} onClick={async () => {
               if (await confirm({ title: "Discard draft edits?", description: "Discard these unsaved draft edits?", confirmLabel: "Discard edits", destructive: true })) { setFields(saved.fields); setResolved(saved.resolved); onEdit(); }
             }}>Discard edits</Button>
           </div>
         </fieldset>
-        <p role={error ? "alert" : "status"} className="wrap-anywhere text-xs sm:col-span-2">{error || message || (pending ? "Working…" : dirty ? "Unsaved private draft edits" : "Private draft unchanged")}</p>
+        <p role={error ? "alert" : "status"} className="wrap-anywhere text-xs sm:col-span-2">{error || (pending ? "Working…" : dirty ? "Unsaved private draft edits" : "Private draft unchanged")}</p>
       </form>
     </details>
   </article>;

@@ -7,6 +7,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 
 import { retryStorageCleanupAction, type AdminActionState } from "../actions";
 import { useAdminConfirm } from "../confirm-provider";
+import { ActionLabel } from "../action-label";
 
 const initialState: AdminActionState = {};
 
@@ -21,6 +22,7 @@ export function CleanupRetryButton({ storagePath }: { storagePath: string }) {
     <div className="w-full shrink-0 sm:w-auto">
       <Button
         className="w-full sm:w-auto"
+        aria-busy={pending}
         disabled={pending || Boolean(state.message)}
         type="button"
         onClick={async () => {
@@ -33,7 +35,7 @@ export function CleanupRetryButton({ storagePath }: { storagePath: string }) {
         }}
       >
         <Trash2 aria-hidden="true" size={16} />
-        {pending ? "Removing file…" : "Remove unused file"}
+        <ActionLabel labels={["Remove unused file", "Removing file…"]} active={pending ? 1 : 0} />
       </Button>
       {state.error ? (
         <Alert variant="destructive" className="mt-2 max-w-64"><AlertDescription>{state.error}</AlertDescription></Alert>

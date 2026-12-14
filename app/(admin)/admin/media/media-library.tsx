@@ -3,10 +3,7 @@
 import Link from "next/link";
 import { startTransition, useActionState, useState, useTransition } from "react";
 import { unstable_rethrow, useRouter } from "next/navigation";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { NativeSelect } from "@/components/ui/native-select";
+import { Action, Field, Select } from "@/lib/shared-cms/react";
 import type { MediaInventory, MediaItem } from "@/lib/media/inventory";
 import type { AdminActionState } from "../actions";
 import { useAdminConfirm } from "../confirm-provider";
@@ -25,7 +22,7 @@ function RemoveMediaButton({ item }: { item: MediaItem }) {
     catch (error) { unstable_rethrow(error); return { error: "Removal could not be confirmed. Refresh Media and inspect cleanup before retrying." }; }
   }, {});
   return <div aria-busy={pending}>
-    <Button type="button" variant="destructive" disabled={pending || Boolean(state.message)} onClick={async () => {
+    <Action type="button" tone="danger" loading={pending} loadingLabel="Removing…" disabled={pending || Boolean(state.message)} onClick={async () => {
       if (pending || !await confirm({
         title: "Permanently remove unused media?",
         description: `Remove “${item.path}” from ${storeLabels[item.store]}, including any listed previews and generated delivery source? ${item.files.length} currently listed file(s) are covered by this cleanup. This cannot be undone. Catalogue photographs are protected; ownership, usage and the file manifest will be checked again before removal.`,
@@ -34,7 +31,7 @@ function RemoveMediaButton({ item }: { item: MediaItem }) {
       const data = new FormData();
       data.set("confirmation", "permanently-remove");
       startTransition(() => action(data));
-    }}>{pending ? "Removing…" : state.message ? "Removed" : "Permanently remove"}</Button>
+    }}>{state.message ? "Removed" : "Permanently remove"}</Action>
     {state.error ? <p className="mt-3 max-w-prose text-sm leading-6" role="alert">{state.error}</p> : null}
     {state.message ? <p className="mt-3 text-sm" role="status">{state.message}</p> : null}
   </div>;
@@ -81,7 +78,7 @@ export function MediaLibrary({ inventory, deletionEnabled = false }: { inventory
   return <div className="max-w-5xl">
     <p className="max-w-prose text-sm leading-6">{deletionEnabled ? "Only verified unused R2 files can be removed." : "Inspection only. File deletion is disabled."} Repository assets and external embeds are not included.</p>
     <div className="my-4 flex flex-wrap items-center gap-4">
-      <Button type="button" variant="outline" onClick={() => startRefresh(() => router.refresh())} disabled={refreshing}>{refreshing ? "Refreshing…" : "Refresh inventory"}</Button>
+      <Action type="button" tone="secondary" onClick={() => startRefresh(() => router.refresh())} disabled={refreshing} loading={refreshing} loadingLabel="Refreshing…">Refresh inventory</Action>
       <Link prefetch={false} className="admin-back-link" href="/admin/photos">Photos</Link>
       <Link prefetch={false} className="admin-back-link" href="/admin/photos/tools#file-maintenance">File maintenance</Link>
     </div>
@@ -91,10 +88,10 @@ export function MediaLibrary({ inventory, deletionEnabled = false }: { inventory
       <p className="mt-2 text-sm leading-6">Partial inventory cannot confirm unused files. Restore the missing checks, then refresh.</p>
     </div> : null}
     <div className="my-6 grid gap-4 sm:grid-cols-[2fr_1fr]">
-      <div><Label htmlFor="media-search">Find media</Label><Input id="media-search" type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Filename or storage path" /></div>
-      <div><Label htmlFor="media-status">Filter media</Label><NativeSelect id="media-status" value={status} onChange={event => setStatus(event.target.value)}>
+      <Field id="media-search" label="Find media"><input id="media-search" type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Filename or storage path" /></Field>
+      <Field id="media-status" label="Filter media">{binding => <Select {...binding} value={status} onChange={event => setStatus(event.target.value)}>
         <option value="all">All media</option>{Object.entries(statusLabels).map(([value, label]) => <option value={value} key={value}>{label}</option>)}
-      </NativeSelect></div>
+      </Select>}</Field>
     </div>
     <p className="mb-4 text-sm" role="status">{matches.length} of {inventory.items.length} media records</p>
     {matches.length ? matches.map(item => <InspectMedia key={`${item.id}:${item.fingerprint}`} item={item} deletionEnabled={deletionEnabled} />)

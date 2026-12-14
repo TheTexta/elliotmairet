@@ -4,6 +4,7 @@ import { useId, useRef, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { useAdminConfirm } from "../confirm-provider";
+import { Action } from "@/lib/shared-cms/react";
 
 import { getAutomaticTextStatusAction, refreshAutomaticTextStatusAction, retryAutomaticTextAction, setDescriptionAltAction, type AutomaticTextSummary } from "./automatic-text-actions";
 import { hasUnsavedAdminChanges, useUnsavedChanges } from "./unsaved-changes";
@@ -36,6 +37,8 @@ export default function AutomaticTextStatus({ initialStatus, loadError = false }
   const [error, setError] = useState(loadError ? "Text status could not be loaded. Use Check progress to try again; uploads and photo editing are still available." : "");
   const [message, setMessage] = useState("");
   const [pending, startTransition] = useTransition();
+  const [checkingProgress, setCheckingProgress] = useState(false);
+  const acting = useRef(false);
   const [received, setReceived] = useState(initialStatus);
   if (received !== initialStatus && !pending) { setReceived(initialStatus); setStatus(initialStatus); }
   const counts = status?.counts ?? {};
@@ -51,12 +54,15 @@ export default function AutomaticTextStatus({ initialStatus, loadError = false }
     setStatus(result.status);
   }
 
-  function task(work: () => Promise<void>) {
-    if (pending) return;
+  function task(work: () => Promise<void>, checking = false) {
+    if (pending || acting.current) return;
+    acting.current = true;
+    setCheckingProgress(checking);
     setError(""); setMessage("");
     startTransition(async () => {
       try { await work(); }
       catch { setError("The operation could not be confirmed. Use Check progress before retrying; uploads are unaffected."); }
+      finally { acting.current = false; setCheckingProgress(false); }
     });
   }
 
@@ -95,11 +101,11 @@ export default function AutomaticTextStatus({ initialStatus, loadError = false }
           : waiting ? `${waiting} text ${waiting === 1 ? "update is" : "updates are"} waiting. Your titles and descriptions stay protected.`
           : status.descriptionAltEnabled ? "Edit titles and descriptions; alt text is generated for you." : "New uploads get text automatically. Your wording stays protected."}</p>
       </div>
-      <Button type="button" variant="outline" disabled={pending} onClick={() => task(async () => {
+      <Action type="button" tone="secondary" disabled={pending} loading={checkingProgress} loadingLabel="Working…" onClick={() => task(async () => {
         const result = await refreshAutomaticTextStatusAction();
         if (result.error || !result.status) { setError(result.error ?? "No status was returned. Use Check progress to try again."); return; }
         setStatus(result.status); setMessage("Status updated. Unsaved photo edits have been kept.");
-      })}>{pending ? "Working…" : "Check progress"}</Button>
+      }, true)}>Check progress</Action>
     </div>
     {attention || (counts.review ?? 0) > 0 ? <div className="mt-2 flex min-w-0 flex-wrap items-center gap-x-4">
       {attention ? <Button type="button" variant="link" className="px-0" aria-controls={`${titleId}-history`} onClick={() => {

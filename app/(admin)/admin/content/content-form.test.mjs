@@ -11,6 +11,7 @@ const primitives = {
   "@/components/ui/textarea": { Textarea: "textarea" }, "@/components/ui/label": { Label: "label" },
   "@/components/ui/separator": { Separator: "hr" },
   "@/components/ui/alert": { Alert: "div", AlertDescription: "div" },
+  "@/lib/shared-cms/react": { Action: "button" },
 };
 
 function loadComponent(path, mocks) {
@@ -49,6 +50,11 @@ function formHarness(action = async () => ({ message: "Site content updated." })
         return [slots[slot], value => { slots[slot] = value; }];
       },
       useActionState(next) { reducer = next; return [result, () => {}, pending]; },
+      useRef(initial) {
+        const slot = cursor++;
+        if (!(slot in slots)) slots[slot] = { current: initial };
+        return slots[slot];
+      },
     },
     "../actions": { updateSiteContentAction: action },
     "../photos/unsaved-changes": { useUnsavedChanges: value => { guarded = value; } },
@@ -129,6 +135,29 @@ test("failed saves preserve inputs and dirty guard, including thrown failures", 
     assert.equal(form.guarded(), true);
     assert.ok(find(failed, node => typeof node.props?.children === "string" && /failed|could not/.test(node.props.children)));
   }
+});
+
+test("content save reserves its exact pending label and blocks reentrant submission across renders", async () => {
+  let finish;
+  const form = formHarness(() => new Promise(resolve => { finish = resolve; }));
+  let tree = form.render();
+  assert.equal(button(tree).props.loading, false);
+  assert.equal(button(tree).props.loadingLabel, "Saving…");
+  tree = form.change("seoTitle", "Keep this title");
+  let prevented = 0;
+  const event = { preventDefault() { prevented++; } };
+  tree.props.onSubmit(event); tree.props.onSubmit(event);
+  assert.equal(prevented, 1);
+  const saving = form.submit();
+  tree = form.render();
+  assert.equal(button(tree).props.loading, true);
+  tree.props.onSubmit(event);
+  assert.equal(prevented, 2);
+  finish({ error: "Denied" }); await saving;
+  tree = form.render();
+  tree.props.onSubmit(event);
+  assert.equal(prevented, 2, "Known rejection releases the synchronous latch");
+  assert.equal(byId(tree, "seoTitle").props.value, "Keep this title");
 });
 
 test("footer is the only description field and explains its search/link-preview use", async () => {

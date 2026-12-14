@@ -2,10 +2,10 @@
 
 import { Save } from "lucide-react";
 import { unstable_rethrow } from "next/navigation";
-import { useActionState, useState } from "react";
+import { useActionState, useRef, useState } from "react";
 
 import type { SiteContent } from "@/lib/site-content/queries";
-import { Button } from "@/components/ui/button";
+import { Action } from "@/lib/shared-cms/react";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
@@ -25,6 +25,7 @@ export function ContentForm({ initialContent }: { initialContent: Pick<SiteConte
   const [footerText, setFooterText] = useState(initialContent.footerText);
   const [seoTitle, setSeoTitle] = useState(initialContent.seoTitle);
   const [saved, setSaved] = useState(() => normalizeContent(initialContent.footerText, initialContent.seoTitle));
+  const saving = useRef(false);
   const [state, formAction, pending] = useActionState(async (previousState: AdminActionState, formData: FormData) => {
     const submitted = normalizeContent(String(formData.get("footerText") ?? ""), String(formData.get("seoTitle") ?? ""));
     try {
@@ -34,14 +35,18 @@ export function ContentForm({ initialContent }: { initialContent: Pick<SiteConte
     } catch (error) {
       unstable_rethrow(error);
       return { error: "Site content could not be saved. Your changes are still here. Try again." };
-    }
+    } finally { saving.current = false; }
   }, initialState);
   const current = normalizeContent(footerText, seoTitle);
   const dirty = current.footerText !== saved.footerText || current.seoTitle !== saved.seoTitle;
   useUnsavedChanges(dirty || pending);
 
   return (
-    <form action={formAction} aria-label="Edit site content" aria-busy={pending} className="flex min-w-0 w-full max-w-3xl flex-col gap-6">
+    <form action={formAction} aria-label="Edit site content" aria-busy={pending} className="flex min-w-0 w-full max-w-3xl flex-col gap-6"
+      onSubmit={event => {
+        if (saving.current || pending || !dirty) { event.preventDefault(); return; }
+        saving.current = true;
+      }}>
       <fieldset disabled={pending} className="min-w-0 space-y-5">
       <legend className="mb-4 text-base font-medium">Search and link previews</legend>
       <div className="space-y-2">
@@ -84,13 +89,12 @@ export function ContentForm({ initialContent }: { initialContent: Pick<SiteConte
           {state.error ? <Alert variant="destructive"><AlertDescription>{state.error}</AlertDescription></Alert> : null}
         </div>
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-4 sm:justify-end">
-          <Button
+          <Action tone="primary" loading={pending} loadingLabel="Saving…"
             disabled={pending || !dirty}
             type="submit"
           >
-            <Save aria-hidden="true" size={14} strokeWidth={1.8} />
-            {pending ? "Saving…" : "Save changes"}
-          </Button>
+            <span className="inline-flex items-center gap-2"><Save aria-hidden="true" size={14} strokeWidth={1.8} />Save changes</span>
+          </Action>
         </div>
       </div>
     </form>

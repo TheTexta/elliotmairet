@@ -1,8 +1,8 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import Link from "next/link";
-import { Button } from "@/components/ui/button";
+import { Action } from "@/lib/shared-cms/react";
 import { refreshAutomaticTextStatusAction, type AutomaticTextSummary } from "./automatic-text-actions";
 
 export function PhotographProgress({ photographId, initialStatus, returnHref = "/admin/photos" }: { photographId: string; initialStatus: AutomaticTextSummary | null; returnHref?: string }) {
@@ -10,6 +10,7 @@ export function PhotographProgress({ photographId, initialStatus, returnHref = "
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [pending, startTransition] = useTransition();
+  const checking = useRef(false);
   const [received, setReceived] = useState(initialStatus);
   if (received !== initialStatus && !pending) { setReceived(initialStatus); setStatus(initialStatus); }
   const jobs = status?.jobs.filter(job => job.photographId === photographId) ?? [];
@@ -18,7 +19,9 @@ export function PhotographProgress({ photographId, initialStatus, returnHref = "
   return <section aria-label="Photograph text progress" className="space-y-3 border-t border-border pt-5 text-sm">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <h2 className="font-medium">Text progress</h2>
-      <Button type="button" variant="outline" disabled={pending} onClick={() => {
+      <Action type="button" tone="secondary" disabled={pending} loading={pending} loadingLabel="Checking…" onClick={() => {
+        if (checking.current || pending) return;
+        checking.current = true;
         setError(""); setMessage("");
         startTransition(async () => {
           try {
@@ -26,8 +29,9 @@ export function PhotographProgress({ photographId, initialStatus, returnHref = "
             if (!result.status || result.error) { setError(result.error ?? "Progress could not be checked. Your photo edits are still here."); return; }
             setStatus(result.status); setMessage("Progress checked. Unsaved photo edits have been kept.");
           } catch { setError("Progress could not be checked. Your photo edits are still here; try again."); }
+          finally { checking.current = false; }
         });
-      }}>{pending ? "Checking…" : "Check progress"}</Button>
+      }}>Check progress</Action>
     </div>
     <p>{!status ? "Text settings could not be checked. Editing titles and descriptions is still available."
       : active ? "Text is queued or generating. Previous alt text stays live until generation succeeds."

@@ -21,6 +21,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { useAdminConfirm } from "../confirm-provider";
 import { useAdminUploadNavigation } from "../admin-workspace";
 import { Action, Notice, Transfer } from "@/lib/shared-cms/react";
+import { ActionLabel } from "../action-label";
 
 function formatSize(bytes: number) {
   return bytes < 1024 * 1024
@@ -214,9 +215,9 @@ export function UploadForm({ returnHref = "/admin/photos", automaticAlt = false 
             ) : (
               <>
                 {retryPublication ? <Button variant="outline" onClick={reset} type="button">Choose another photo</Button> : null}
-                <Action tone="primary" disabled={busy || readingDate || !selection} type="submit">
+                <Action tone="primary" disabled={busy || readingDate || !selection} type="submit" aria-busy={busy}>
                   {busy ? <LoaderCircle aria-hidden="true" className="animate-spin motion-reduce:animate-none" size={14} /> : <Upload aria-hidden="true" size={14} />}
-                  {busy ? "Uploading" : retryPublication ? "Retry publication" : state.status === "error" ? "Retry upload" : "Upload photograph"}
+                  <ActionLabel labels={["Upload photograph", "Retry upload", "Retry publication", "Uploading"]} active={busy ? 3 : retryPublication ? 2 : state.status === "error" ? 1 : 0} />
                 </Action>
               </>
             )}
