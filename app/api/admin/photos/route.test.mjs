@@ -10,18 +10,19 @@ import ts from "typescript";
 
 import * as config from "../../../../lib/photographs/config.ts";
 import * as objects from "../../../../lib/r2/objects.ts";
+import { reconcilePreview } from "../../../../lib/r2/previews.ts";
 import * as access from "../../../../lib/shared-cms/access.ts";
 
 // Same transpile/VM seam as the admin tests, but fail closed on every import.
 // No real server clients, environment files, network, or after() work are loaded.
-function load(path, mocks) {
+function load(path, mocks, env = {}) {
   const exports = {};
   const source = ts.transpileModule(readFileSync(new URL(path, import.meta.url), "utf8"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
   }).outputText;
   runInNewContext(source, {
     exports, Buffer, URL, Error,
-    process: { env: { NEXT_PUBLIC_CLOUDFLARE_R2_PUBLIC_URL: "https://images.example.test/elliotmairet" } },
+    process: { env: { ...env, NEXT_PUBLIC_CLOUDFLARE_R2_PUBLIC_URL: "https://images.example.test/elliotmairet" } },
     console: { error() {} },
     require(name) {
       assert.ok(Object.hasOwn(mocks, name), `Unexpected dependency: ${name}`);
@@ -49,7 +50,7 @@ const analysis = {
     feature_count: 1, analyzed_at: "2026-11-01T00:00:00Z", features: [{ hex: "#ff0000", oklab_l: 0.63, oklab_a: 0.22, oklab_b: 0.13 }] },
 };
 
-function harness({ user = { id: "synthetic-admin" }, admin = true } = {}) {
+function harness({ user = { id: "synthetic-admin" }, admin = true, previews, previewClient } = {}) {
   const staged = new Map(), published = new Map(), catalogue = new Map(), reservations = new Map();
   const events = [], scheduled = [];
   const failures = { reservation: false, publish: false, signing: false, cleanup: false, scheduling: false };
@@ -113,6 +114,13 @@ function harness({ user = { id: "synthetic-admin" }, admin = true } = {}) {
     "@/lib/r2/objects": objects,
     "@/lib/supabase/admin": auth,
     "@/lib/r2/server": {
+      async ensurePublishedPreview(path, isPublished, uploaded) {
+        if (previewClient) return reconcilePreview(previewClient, "elliotmairet", path, isPublished, uploaded);
+        if (await isPublished() && published.has(path)) {
+          events.push(uploaded ? `preview:${uploaded.sha256}` : "preview-replay");
+        }
+        if (failures.preview) throw Error("Synthetic preview failure");
+      },
       async createStagedUploadUrl(path) {
         events.push("sign");
         assert.ok(reservations.has(path), "Reserve before issuing any upload capability");
@@ -141,7 +149,7 @@ function harness({ user = { id: "synthetic-admin" }, admin = true } = {}) {
       },
     },
   };
-  const publication = load("../../../../lib/photographs/publication.ts", mocks);
+  const publication = load("../../../../lib/photographs/publication.ts", mocks, { ELLIOT_PREVIEW_WRITES: previews });
   const { POST } = load("./route.ts", { ...mocks, "@/lib/photographs/publication": publication });
   async function post(body) {
     return POST(new Request("https://site.example.test/api/admin/photos", { method: "POST", body: JSON.stringify(body) }));
@@ -155,6 +163,57 @@ function harness({ user = { id: "synthetic-admin" }, admin = true } = {}) {
   }
   return { post, prepare, staged, published, catalogue, reservations, events, failures, scheduled };
 }
+
+test("authenticated publish through Sharp and replay recover a lost preview acknowledgement after staging cleanup", async () => {
+  const store = new Map();
+  let puts = 0;
+  const h = harness({ previews: "true", previewClient: { async send(command) {
+    const { Key, Body, Metadata, ContentType, IfNoneMatch, IfMatch, CacheControl } = command.input;
+    assert.equal(h.catalogue.size, 1);
+    const original = h.published.get(Key);
+    if (original) {
+      if (command.constructor.name === "GetObjectCommand") assert.equal(IfMatch, '"original"');
+      return { ETag: '"original"', ContentType: original.contentType, ContentLength: original.bytes.length,
+        Metadata: { sourcesha256: original.checksum }, Body: { transformToByteArray: () => original.bytes } };
+    }
+    if (command.constructor.name === "PutObjectCommand") {
+      puts++;
+      assert.equal(IfNoneMatch, "*");
+      store.set(Key, { ETag: '"preview"', Metadata, ContentType, CacheControl, ContentLength: Body.length,
+        Body: { transformToByteArray: () => Body } });
+      throw Error("Lost acknowledgement");
+    }
+    if (!store.has(Key)) throw Object.assign(Error("Missing"), { name: "NoSuchKey", $metadata: { httpStatusCode: 404 } });
+    h.events.push("preview-read-back");
+    return store.get(Key);
+  } } });
+  const body = await h.prepare();
+  assert.equal((await h.post(body)).status, 200);
+  assert.equal(h.staged.size, 0);
+  assert.equal((await h.post(body)).status, 200);
+  assert.equal(puts, 1);
+  assert.equal(store.size, 1);
+  assert.equal(h.events.filter(e => e === "preview-read-back").length, 1);
+  assert.equal(h.events.filter(e => e === "publish_photograph_with_oklab").length, 1);
+  assert.equal(h.events.filter(e => e === "download").length, 1);
+});
+
+test("JPEG preview writes require opt-in and a committed row; failure is replayable without a second publish", async () => {
+  for (const previews of ["true", "false", undefined]) {
+    const h = harness({ previews }), body = await h.prepare();
+    h.failures.publish = true;
+    assert.equal((await h.post(body)).status, 400);
+    assert.ok(!h.events.some(e => e.startsWith("preview")));
+    h.failures.publish = false;
+    h.failures.preview = true;
+    assert.equal((await h.post(body)).status, 200);
+    h.failures.preview = false;
+    assert.equal((await h.post(body)).status, 200);
+    assert.deepEqual(h.events.filter(e => e.startsWith("preview")), previews === "true"
+      ? [`preview:${createHash("sha256").update(jpeg).digest("hex")}`, "preview-replay"] : []);
+    assert.equal(h.catalogue.size, 1);
+  }
+});
 
 for (const [name, identity] of [["anonymous", { user: null }], ["signed-in nonadmin", { admin: false }]]) {
   test(`${name} cannot prepare or publish objects`, async () => {

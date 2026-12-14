@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { isPhotographJpeg, variantOwnerPrefix, variantPrefix } from "../r2/variant-keys.ts";
 
 export type MediaStore = "r2-published" | "r2-staging" | "supabase";
 export type MediaR2Scopes = Record<Exclude<MediaStore, "supabase">, string>;
@@ -95,8 +96,16 @@ export function buildMediaInventory(
     } else files.set(id, object);
   }
   const roots = new Map<string, { store: MediaStore; path: string }>();
+  const previews = new Map<string, MediaObject[]>();
   for (const file of files.values()) {
-    if (file.store !== "r2-published" || !file.path.startsWith("__image-sources/")) roots.set(idFor(file.store, file.path), file);
+    if (file.store === "r2-published" && file.path.startsWith("__image-variants/")) {
+      const prefix = variantOwnerPrefix(file.path);
+      if (prefix) {
+        const group = previews.get(prefix) ?? [];
+        group.push(file);
+        previews.set(prefix, group);
+      }
+    } else if (file.store !== "r2-published" || !file.path.startsWith("__image-sources/")) roots.set(idFor(file.store, file.path), file);
   }
   for (const job of registry.jobs) {
     const store = mediaJobStore(job);
@@ -114,16 +123,18 @@ export function buildMediaInventory(
     const original = files.get(id);
     const derivativePath = mediaDerivativePath(root.path);
     const derivative = root.store === "r2-published" ? files.get(idFor(root.store, derivativePath)) : undefined;
-    const ownedFiles = [original, derivative].filter((file): file is MediaObject => Boolean(file));
+    const prefix = root.store === "r2-published" && isPhotographJpeg(root.path) ? variantPrefix(root.path) : null;
+    const ownedFiles = [original, derivative, ...(prefix ? previews.get(prefix) ?? [] : [])].filter((file): file is MediaObject => Boolean(file));
     ownedFiles.forEach(file => claimed.add(idFor(file.store, file.path)));
     const job = registry.jobs.find(job => job.storage_path === root.path && mediaJobStore(job) === root.store) ?? null;
     const references = registry.photographs.filter(photo => photo.storage_path === root.path
       || (root.store === "r2-published" && photo.storage_path === derivativePath)
+      || (prefix && variantOwnerPrefix(photo.storage_path) === prefix)
       || (job && photo.id === job.photograph_id));
     const active = registry.jobs.some(other => (other.storage_path === root.path || (job && other.photograph_id === job.photograph_id))
       && Date.parse(other.not_before) > now);
     const canonicalId = /^(?:uploads|staging)\/([^/]+)\.(?:jpg|png|webp)$/i.exec(root.path)?.[1];
-    const ownership = job && !root.path.startsWith("__image-sources/")
+    const ownership = job && !/^__image-(sources|variants)\//.test(root.path)
       && (!canonicalId || canonicalId.toLowerCase() === job.photograph_id.toLowerCase())
       && (root.store !== "r2-staging" || Boolean(canonicalId));
     const r2Scope = root.store === "supabase" ? null : r2Scopes[root.store] ?? null;

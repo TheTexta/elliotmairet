@@ -29,6 +29,11 @@ Before starting, edit `.env.local` for the approved target:
   photographs use legacy Supabase Storage; verify objects before any cutover.
 - Configure `CLOUDFLARE_*` server credentials/buckets only for authorized R2 work.
   Leave OpenAI/worker/cron secrets empty for ordinary browsing development.
+- Leave `ELLIOT_PREVIEW_WRITES` off unless publication of versioned 1200px
+  JPEGs is separately approved. Cleanup and Media inventory include these
+  previews independently of the switch. See the
+  [controlled Meat Computer release](docs/preview-release.md). The operator
+  tool is separate from the upload switch and has no catalogue-wide mode.
 
 **The example delivery origins and default Supabase URL point to shared services.**
 Local admin actions are not isolated. Keep privileged keys out of Git and

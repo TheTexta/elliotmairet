@@ -28,7 +28,7 @@ function RemoveMediaButton({ item }: { item: MediaItem }) {
     <Button type="button" variant="destructive" disabled={pending || Boolean(state.message)} onClick={async () => {
       if (pending || !await confirm({
         title: "Permanently remove unused media?",
-        description: `Remove “${item.path}” from ${storeLabels[item.store]}, including its generated delivery source if present? ${item.files.length} currently listed file(s) are covered by this cleanup. This cannot be undone. Catalogue photographs are protected; ownership, usage and the file manifest will be checked again before removal.`,
+        description: `Remove “${item.path}” from ${storeLabels[item.store]}, including any listed previews and generated delivery source? ${item.files.length} currently listed file(s) are covered by this cleanup. This cannot be undone. Catalogue photographs are protected; ownership, usage and the file manifest will be checked again before removal.`,
         confirmLabel: "Permanently remove", destructive: true,
       })) return;
       const data = new FormData();
@@ -52,7 +52,7 @@ function InspectMedia({ item, deletionEnabled }: { item: MediaItem; deletionEnab
       <section aria-label={`Files for ${item.filename}`}>
         <h2 className="text-base font-medium">Stored files</h2>
         {item.files.length ? <ul className="mt-2 space-y-3">{item.files.map(file => <li className="wrap-anywhere text-sm leading-6" key={file.path}>
-          <p>{file.path.startsWith("__image-sources/") ? "Generated delivery source" : "Original"} · {formatBytes(file.bytes)}</p>
+          <p>{file.path.startsWith("__image-variants/") ? "Generated preview" : file.path.startsWith("__image-sources/") ? "Generated delivery source" : "Original"} · {formatBytes(file.bytes)}</p>
           <p>{file.path}</p>
           <p>Modified {file.modified} · Version {file.version}</p>
         </li>)}</ul> : <p className="mt-2 text-sm leading-6">No stored file found. The reservation may still need cleanup.</p>}

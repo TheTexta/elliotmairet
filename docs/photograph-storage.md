@@ -116,7 +116,7 @@ available. This does not change their authorization, RLS or cleanup behavior.
 
 Opening a record shows exact paths, store, bytes, modified/version metadata, usage
 and cleanup window. When separately enabled, **Permanently remove** opens the existing accessible
-confirmation dialog, including the original and delivery-source scope and the
+confirmation dialog, including the original, previews and delivery-source scope and the
 irreversible warning. Cancel dispatches nothing. The server reauthorizes the
 admin, rereads inventory/usage and compares a manifest fingerprint (including the
 reservation, file versions and an opaque R2 account-endpoint/bucket/store scope);
@@ -138,18 +138,33 @@ cleanup. Failure never falls back to the broader maintenance helper.
 The helper constructs a client pinned to the reviewed account endpoint and
 bucket instead of reusing a possibly differently configured cached client.
 Before any delete it HEAD-checks the whole expected key set: staged original
-only, or published original plus its deterministic delivery-source key. Reviewed
+only, or published original plus its deterministic delivery-source key and
+reviewed versioned previews. For JPEGs, an exact path-hash prefix LIST checks
+for unexpected versions and tiers before and after deletion. Truncated or
+unrecognized listings fail closed. Reviewed
 files must still match their exact ETag, byte length and modification time;
 keys absent at review must still be absent. Unexpected new/missing/changed files
 block removal. Each reviewed present file is checked again immediately before
 its `DeleteObject` request, which includes the exact reviewed **IfMatch ETag**.
-Only those reviewed keys receive DELETE, delivery source before original.
-An empty review issues no DELETE. Before resolving the reservation, both expected
+Only those reviewed keys receive DELETE, previews and delivery source before original.
+An empty review issues no DELETE. Before resolving the reservation, all expected
 published keys (or the staged key) must return HEAD **404** object-not-found
 responses (`NotFound` / `NoSuchKey`); `NoSuchBucket` and unclassified errors are
 not accepted.
 Access/transport errors, a successful DELETE with an object still present, or
 a newly appearing file are not absence evidence.
+
+The separate Photos withdrawal/maintenance path also retains its provider and
+reservation checks, pins published cleanup to `elliotmairet`, and now snapshots
+ETags and verifies absence for originals, resize inputs and scoped preview
+versions. For JPEGs both actions also query the escaped v1 owner prefix for
+direct catalogue references after the RPC, failing closed on uncertainty.
+They reject incomplete lists and malformed ETags, recheck the original's
+ETag, revision metadata and modification time, then check removed derivatives
+are absent before removing the original. A partial failure leaves the existing
+job retryable. No preview is accepted as a standalone original deletion target.
+Keep this cleanup contract when disabling the post-commit writer.
+See [release gates](preview-release.md) for provider acceptance.
 
 Precondition failures, unsupported conditional deletion, partial/uncertain writes,
 target changes and failed absence verification retain the job for a fresh

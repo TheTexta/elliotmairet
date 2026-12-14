@@ -4,6 +4,7 @@ import { createRequire } from "node:module";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
+import * as variants from "../../../lib/r2/variant-keys.ts";
 
 const require = createRequire(import.meta.url);
 const id = "00000000-0000-4000-8000-000000000011";
@@ -12,13 +13,14 @@ const source = ts.transpileModule(readFileSync(new URL("./actions.ts", import.me
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText;
 
-function harness({ ready = "r2", readinessError, jobs = [], statusError, statusThrows, denied, queueError, provider = "r2", deleteError, resolveError } = {}) {
+function harness({ ready = "r2", readinessError, jobs = [], statusError, statusThrows, denied, queueError, provider = "r2", deleteError, resolveError, references = { data: [] } } = {}) {
   const calls = [], logs = [], refreshed = [];
   const mocks = {
     "next/cache": { revalidatePath: path => refreshed.push(path) },
     "next/navigation": {},
     "@/lib/cache-invalidation": { invalidatePhotographsAndPalettes: () => refreshed.push("catalogue") },
     "@/lib/photographs/config": { PHOTOGRAPH_BUCKET: "fixture-bucket" },
+    "@/lib/r2/variant-keys": variants,
     "@/lib/r2/server": {
       deletePublishedObject: async path => { calls.push(["delete-r2", path]); if (deleteError) throw deleteError; },
       deleteR2ObjectForCleanup: async path => { calls.push(["retry-r2", path]); if (deleteError) throw deleteError; },
@@ -28,6 +30,14 @@ function harness({ ready = "r2", readinessError, jobs = [], statusError, statusT
       calls.push(["auth"]);
       if (denied) throw Error("Denied");
       return { supabase: {
+        from(table) {
+          assert.equal(table, "photographs");
+          return { select: () => ({ like(column, pattern) {
+            assert.equal(column, "storage_path");
+            assert.equal(pattern, variants.variantPrefix(storagePath).replaceAll("_", "\\_") + "%");
+            return { limit: async () => references };
+          } }) };
+        },
         rpc(name, args) {
           calls.push([name, args]);
           if (name === "queue_photograph_deletion") return { single: async () => ({
@@ -68,6 +78,15 @@ test("deletion validates the identifier and admin session before any mutation", 
   const denied = harness({ denied: true });
   await assert.rejects(denied.deletePhotographAction(id), /Denied/);
   assert.deepEqual(denied.calls.map(([name]) => name), ["auth"]);
+});
+
+test("direct preview references and lookup failures keep both withdrawal and retry pending", async () => {
+  for (const references of [{ data: [{ id }] }, { error: { code: "denied" } }, { data: null }]) {
+    const h = harness({ references });
+    assert.match((await h.deletePhotographAction(id)).message, /pending/);
+    assert.ok((await h.retryStorageCleanupAction(storagePath, {})).error);
+    assert.ok(!h.calls.some(([name]) => ["delete-r2", "retry-r2", "resolve_storage_cleanup_job"].includes(name)));
+  }
 });
 
 test("a failed deletion reservation never attempts cleanup", async () => {

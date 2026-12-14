@@ -20,6 +20,7 @@ import {
   createStagedUploadUrl,
   deleteStagedObject,
   downloadStagedObject,
+  ensurePublishedPreview,
 } from "@/lib/r2/server";
 
 const signedUploadCleanupDelay = 125 * 60 * 1000;
@@ -199,6 +200,22 @@ export async function executePhotographPublication(command: PrepareCommand | Pub
 
   const { photographId, stagingPath, storagePath, originalFilename, format } = command;
 
+  async function previewAfterCommit(uploaded?: { bytes: Buffer; sha256: string }) {
+    if (process.env.ELLIOT_PREVIEW_WRITES !== "true" || format.extension !== "jpg") return;
+    try {
+      await ensurePublishedPreview(storagePath, async () => {
+        const { data, error } = await supabase.from("photographs")
+          .select("storage_path").eq("id", photographId).maybeSingle();
+        if (error) throw Error("Cannot confirm preview publication.");
+        return data?.storage_path === storagePath;
+      }, uploaded);
+    } catch {
+      // The catalogue is durable desired state. Replay or reconcile missing
+      // previews without treating a committed upload as a failed insert.
+      console.error("admin_r2_preview_pending", { photographId });
+    }
+  }
+
   try {
     const { data: existingPhotograph, error: existingPhotographError } = await supabase
       .from("photographs")
@@ -218,6 +235,7 @@ export async function executePhotographPublication(command: PrepareCommand | Pub
         return failure("The photograph identifier is already in use.", "identity-conflict");
       }
 
+      await previewAfterCommit();
       try {
         await deleteStagedObject(stagingPath);
         await supabase.rpc("cancel_storage_upload_reservation", {
@@ -277,13 +295,14 @@ export async function executePhotographPublication(command: PrepareCommand | Pub
       throw new Error("The photograph could not be prepared for publication.");
     }
 
+    const sha256 = createHash("sha256").update(buffer).digest("hex");
     await copyStagedObjectToPublished(
       stagingPath,
       storagePath,
       command.contentType,
       storedObject.etag,
       storedObject.contentLength,
-      createHash("sha256").update(buffer).digest("hex"),
+      sha256,
       await createImageDeliverySource(buffer, image.width, image.height),
     );
 
@@ -319,6 +338,7 @@ export async function executePhotographPublication(command: PrepareCommand | Pub
       throw new Error("The photograph could not be added. Its filename may already exist.");
     }
 
+    await previewAfterCommit({ bytes: buffer, sha256 });
     try {
       await deleteStagedObject(stagingPath);
       const { error: reservationError } = await supabase.rpc(

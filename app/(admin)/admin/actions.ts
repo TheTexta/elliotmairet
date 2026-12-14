@@ -9,6 +9,7 @@ import {
   invalidateSiteContent,
 } from "@/lib/cache-invalidation";
 import { PHOTOGRAPH_BUCKET } from "@/lib/photographs/config";
+import { isPhotographJpeg, variantPrefix } from "@/lib/r2/variant-keys";
 import {
   deletePublishedObject,
   deleteR2ObjectForCleanup,
@@ -17,6 +18,15 @@ import { getAdminSession, requireAdmin } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+// The cleanup RPC protects original and resize-source references. Also protect
+// any legacy or unexpected catalogue reference directly into the v1 namespace.
+async function checkPreviewReferences(supabase: Awaited<ReturnType<typeof requireAdmin>>["supabase"], path: string) {
+  if (!isPhotographJpeg(path)) return;
+  const prefix = variantPrefix(path).replaceAll("_", "\\_");
+  const { data, error } = await supabase.from("photographs").select("id").like("storage_path", `${prefix}%`).limit(1);
+  if (error || !Array.isArray(data) || data.length) throw Error("Preview ownership could not be verified.");
+}
 
 function cleanupErrorCode(error: unknown) {
   const code = error && typeof error === "object" && "code" in error ? error.code : undefined;
@@ -259,6 +269,7 @@ export async function deletePhotographAction(id: string): Promise<AdminActionSta
 
   try {
     if (storageProvider === "r2") {
+      await checkPreviewReferences(supabase, deletedPhotograph.storage_path);
       await deletePublishedObject(deletedPhotograph.storage_path);
     } else {
       const { error } = await supabase.storage
@@ -335,6 +346,7 @@ export async function retryStorageCleanupAction(
 
   try {
     if (cleanupProvider === "r2") {
+      await checkPreviewReferences(supabase, storagePath);
       await deleteR2ObjectForCleanup(storagePath);
     } else {
       const { error } = await supabase.storage.from(PHOTOGRAPH_BUCKET).remove([storagePath]);
