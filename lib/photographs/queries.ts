@@ -116,7 +116,7 @@ function oklabFeatureFromRow(row: OklabFeatureRow): PhotographPaletteColour {
   };
 }
 
-async function readPhotographs(): Promise<Photograph[]> {
+export async function readPhotographs(): Promise<Photograph[]> {
   const supabase = createPublicClient();
   let { data, error }: { data: PhotographRow[] | null; error: PostgrestError | null } = await supabase
     .from("photographs")

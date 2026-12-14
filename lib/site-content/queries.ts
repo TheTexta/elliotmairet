@@ -59,3 +59,15 @@ export const getSiteContent = unstable_cache(async (): Promise<SiteContent> => {
 export async function getFooterText() {
   return (await getSiteContent()).footerText;
 }
+
+export async function readSiteContentUpdatedAt(): Promise<string | undefined> {
+  const { data, error } = await createPublicClient()
+    .from("site_content")
+    .select("updated_at")
+    .eq("singleton", true)
+    .maybeSingle();
+
+  // On a failed refresh, let ISR retain the last good sitemap.
+  if (error) throw error;
+  return data?.updated_at;
+}

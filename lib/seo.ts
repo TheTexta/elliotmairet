@@ -83,18 +83,25 @@ export function serializeJsonLd(value: unknown) {
   return JSON.stringify(value).replace(/</g, "\\u003c");
 }
 
-export function catalogueLastModified(photographs: readonly Pick<Photograph, "updatedAt">[]) {
+export function catalogueLastModified(
+  photographs: readonly Pick<Photograph, "updatedAt">[],
+  siteUpdatedAt?: string,
+) {
   let latest: string | undefined;
   let latestTimestamp = -Infinity;
 
-  for (const { updatedAt } of photographs) {
-    const timestamp = Date.parse(updatedAt);
+  function consider(updatedAt: string) {
+    // Date.parse truncates PostgreSQL's fractional seconds to milliseconds.
+    const fraction = updatedAt.match(/\.(\d+)/)?.[1] ?? "";
+    const timestamp = Date.parse(updatedAt) * 1000 + Number(fraction.padEnd(6, "0").slice(3, 6));
     if (timestamp > latestTimestamp) {
       latest = updatedAt;
       latestTimestamp = timestamp;
     }
   }
 
+  if (siteUpdatedAt) consider(siteUpdatedAt);
+  for (const photograph of photographs) consider(photograph.updatedAt);
   return latest;
 }
 

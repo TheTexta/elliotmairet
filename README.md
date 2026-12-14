@@ -56,7 +56,10 @@ Supabase to prerender routes and can fail if the database/schema is unavailable.
   public availability; filename-based URLs and storage paths remain stable.
 - R2 uploads reserve private staging, validate/copy, then commit publication;
   recoverable, provider-aware cleanup handles partial failures.
-- Public routes use daily revalidation plus admin-triggered cache invalidation.
+- Public pages use daily revalidation plus admin-triggered cache invalidation.
+  The [sitemap](docs/public-gallery.md#text-and-metadata) has explicit path
+  invalidation and an hourly fallback. `npm run test:sitemap` checks warm
+  production caching against an isolated local catalogue.
   One server-rendered image tree serves both colour-masonry breakpoint plans.
   Only leading thumbnails from the two breakpoint plans load eagerly; the rest
   wait until within 300px of the viewport using one shared observer. Gallery

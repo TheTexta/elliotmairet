@@ -1,4 +1,4 @@
-import { revalidateTag } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
 
 import { cacheTags, paletteCacheTags, photographCacheTags } from "./cache-tags";
 
@@ -10,6 +10,7 @@ function expireTags(tags: readonly string[]) {
 
 export function invalidatePhotographs() {
   expireTags(photographCacheTags);
+  revalidatePath("/sitemap.xml");
 }
 
 export function invalidatePalettes() {
@@ -17,9 +18,11 @@ export function invalidatePalettes() {
 }
 
 export function invalidatePhotographsAndPalettes() {
-  expireTags([...photographCacheTags, ...paletteCacheTags]);
+  invalidatePhotographs();
+  invalidatePalettes();
 }
 
 export function invalidateSiteContent() {
   expireTags([cacheTags.siteContent]);
+  revalidatePath("/sitemap.xml");
 }

@@ -5,7 +5,7 @@ evidence below is historical, not a fresh check of the deployed site.
 
 ## Rendering and colour selection
 
-The homepage, `/gallery/[filename]` pages, sitemap and `/api/gallery/palettes`
+The homepage, `/gallery/[filename]` pages and `/api/gallery/palettes`
 are prerendered and revalidated daily. Admin changes expire relevant cache tags,
 so updates appear on the next request; photographs uploaded after deployment
 render on their first visit and are cached afterwards. Direct database edits
@@ -200,12 +200,20 @@ credit markup are separate. After an approved deployment/footer edit, verify HTM
 and use Search Console URL Inspection to request homepage indexing if authorized.
 Google can rewrite snippets, and recrawl timing/exact wording are not guaranteed.
 
-Public pages allow large image previews. Sitemap homepage timestamps reflect the
-latest catalogue update, and structured-data serialization escapes HTML delimiters.
-The normal text-save action and applied automatic results expire catalogue,
-detail and colour-similarity tags, covering the homepage, photo routes, palette
-JSON and sitemap. Check fresh requests after a save; an already open tab can
-retain its loaded colour data.
+Public pages allow large image previews, and structured-data serialization
+escapes HTML delimiters. The sitemap keeps each photograph's own `updated_at`.
+Its homepage `lastmod` is the latest valid timestamp across the public catalogue
+and the `site_content` singleton. Removing the newest photograph can move this
+maximum backwards; neither build time nor capture dates represent edits.
+
+Photograph saves, applied automatic text, publication and withdrawal expire
+catalogue tags and explicitly revalidate `/sitemap.xml`. Site content saves
+expire the site tag and revalidate the same path. The next regeneration reads
+public data directly, avoiding a second daily cache underneath the XML.
+If an invalidation is missed, the first visit after an hour can serve the
+previous XML while Next refreshes it in the background. Check the canonical
+URL after regeneration. `npm run test:sitemap` exercises the production route
+cache with a loopback database fixture, without live CMS changes.
 
 ## Embedded portfolio navigation
 
