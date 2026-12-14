@@ -6,7 +6,7 @@ Elliot retains its own `/admin` and tailored photographic tools. The shared,
 vendored files under `lib/shared-cms/` supply Workspace navigation, Red Hat Text /
 Display fonts, appearance selection, actions, feedback, upload transfer
 presentation and the `ImageGallery` and `GalleryFilters` components. These
-are pinned copies of the shared 1.3.0 release. Elliot owns the archive URL,
+are pinned copies of the shared 1.4.0 release. Elliot owns the archive URL,
 capture ordering, reveal batches, selection and CSV export.
 
 `admin.css` bridges existing shadcn controls to the shared canvas/ink variables.
@@ -27,7 +27,10 @@ mobile / 16px compact). The active tab labels Photos, Upload, Site content and
 Tools; their headings remain accessible to screen readers. Sign-in and detail
 views have their own visible titles. The archive hover frame glides for 250ms
 and fades for 120ms unless reduced motion is enabled.
-The footer opens Dexter Young's portfolio in a new tab.
+With measurement and scroll timelines available, the masthead stays fixed on
+desktop and scrolls away on mobile until you return to the top or focus its
+controls with the keyboard. The footer appears at the end of the page or on
+keyboard focus and opens Dexter Young's portfolio in a new tab.
 The short **Tools** header label keeps all four links on one mobile navigation row;
 it still opens the existing Advanced tools page.
 
