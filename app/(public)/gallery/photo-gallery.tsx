@@ -72,6 +72,7 @@ export function GalleryItem({
             quality={74}
             sizes={galleryImageSizes}
             src={photograph.imageUrl}
+            thumbnail
             width={unknownDimensions ? 1024 : photograph.width}
           />
           {photograph.palette && photograph.palette.length > 0 ? (

@@ -11,6 +11,7 @@ import { photographUrl } from "@/lib/photographs/storage";
 import {
   absoluteUrl,
   photographDescription,
+  photographDisplayTitle,
   photographImageAlt,
   photographJsonLd,
   photographPath,
@@ -73,7 +74,7 @@ export async function generateMetadata({
   const canonicalPath = photographPath(photograph.filename);
   const description = photographDescription(photograph);
   const socialImage = [photographSocialImage(photograph)];
-  const title = `${siteName} | ${photograph.filename}`;
+  const title = `${photographDisplayTitle(photograph)} | ${siteName}`;
 
   return {
     alternates: {

@@ -112,9 +112,19 @@ The observer uses rendered spatial position, not desktop DOM order. Dimensions,
 aspect-ratio slots, the complete link tree and both breakpoint plans remain
 unchanged, with no load-more interaction. Leading images are discoverable before
 hydration; deferred sources attach through the client image ref. Browsers without
-IntersectionObserver receive sources immediately. A no-script image fallback
-preserves the same slots when JavaScript is disabled; a scripted browser still
-requires the client bundle for deferred images.
+IntersectionObserver receive sources immediately. Each deferred thumbnail also
+has a single 640px, quality-74 `noscript` image with the same alt, dimensions,
+classes and loading behaviour, avoiding a second responsive candidate list.
+Leading and observed gallery images use that same 640px URL for plain `src`
+so clients that ignore `srcset` avoid the default 5120px request. Responsive
+clients still select from `srcset` using the original `sizes` expression.
+A scripted browser still requires the client bundle for deferred images.
+
+Gallery thumbnails omit the 64/96/128px icon candidates. Keep the 256–2048px
+range **and** the 2560/3200/3840/5120px candidates: wide, high-density displays
+can select above 2048px. This is local to `GalleryItem`; full photographs and
+their click preloads share the original responsive settings. Do not trim global
+Next image widths to change the archive.
 The offline `test:gallery-browser` fixture enforces fewer than 40 initial requests
 for 273 fictional photographs at 390×844 and compares its geometry against the
 old eager policy, including the no-JavaScript layout. This is not a fresh
@@ -139,19 +149,29 @@ The image skips its separate load fade during this transition. A failed image
 still reveals the page so navigation remains available. Reduced motion bypasses
 both fades. The return to the archive uses the route view transition.
 
-Social previews use transformations capped at 1200px wide, not originals.
-Image sizing/delivery retain the one-hour R2 cache policy and source
-checksum/version checks; oversized-original handling is in
-[`photograph-storage.md`](photograph-storage.md#oversized-originals).
+Social previews share the 1200px quality-82 hero candidate. The five reviewed
+Meat Computer originals have versioned JPEG previews on this URL. See the
+[release procedure](preview-release.md) and [oversized-original handling](photograph-storage.md#oversized-originals).
 
 ## Text and metadata
 
-Public photograph pages are image-only: stored descriptions, alt text and admin
-caption settings remain available without displaying captions. Page and
-social-preview titles use `Elliot Mairet |` followed by the exact filename,
-including its extension, never a stored title/description/alt value. Description,
-image alt and structured-data names retain their own text sources; filenames and
-canonical gallery URLs do not change.
+Public photograph pages are image-only. For both existing and newly uploaded
+photographs, the HTML, Open Graph and Twitter titles use
+`<photographDisplayTitle> | Elliot Mairet` once. The `ImageObject` name uses
+the same trimmed CMS title without the suffix. Blank or missing titles fall
+back to a readable filename without its extension, then the photograph year.
+The exact filename still determines the canonical path. The image sitemap and
+`ImageObject.contentUrl` reference the original, not the social rendition.
+
+In **Admin → Photos**, write a distinct title without the photographer suffix,
+a factual description and a visual alternative. Confirm identities and places
+before naming them. Review new uploads for missing text and repeated titles.
+With automatic alt enabled, **even a title-only edit** with a nonempty description
+can queue paid generation and replace the current alt. Save title and description
+together and review the result. The previous alt may remain public while pending.
+The description supplies page and social descriptions and the default structured
+caption. Custom and hidden modes affect caption metadata only; no visible
+caption is rendered.
 
 Stored alt text and titles also supply gallery/colour-match image descriptions;
 palette JSON includes an optional `alt` field. Text editing, protected manual
@@ -182,6 +202,10 @@ Google can rewrite snippets, and recrawl timing/exact wording are not guaranteed
 
 Public pages allow large image previews. Sitemap homepage timestamps reflect the
 latest catalogue update, and structured-data serialization escapes HTML delimiters.
+The normal text-save action and applied automatic results expire catalogue,
+detail and colour-similarity tags, covering the homepage, photo routes, palette
+JSON and sitemap. Check fresh requests after a save; an already open tab can
+retain its loaded colour data.
 
 ## Embedded portfolio navigation
 
@@ -193,6 +217,15 @@ validation in
 [`preview-navigation-bridge.tsx`](../app/%28public%29/preview-navigation-bridge.tsx).
 
 ## Verification
+
+Compare production builds with the same catalogue and fresh data caches. Record
+the uncompressed homepage response bytes, last gallery link offset and initial
+image requests before scrolling. At 273 photographs the local target is under
+1,800,000 bytes. Recheck as the catalogue grows. Compare all homepage links and
+sitemap image entries with the canonical and original in each photo's initial
+HTML. Verify social metadata, hero and thumbnail alt, colour matches, caption
+policy and `max-image-preview:large`. Check both 390×844 at 3× and 1440×900 at
+2× after fonts and images settle, plus the 640px and 768px boundaries.
 
 With a production build running locally, `node scripts/test-photo-transition-browser.mjs [port]`
 (default 3000) holds back detail images in Chromium to check the archive and

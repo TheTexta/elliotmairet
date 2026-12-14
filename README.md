@@ -58,17 +58,20 @@ Supabase to prerender routes and can fail if the database/schema is unavailable.
   recoverable, provider-aware cleanup handles partial failures.
 - Public routes use daily revalidation plus admin-triggered cache invalidation.
   One server-rendered image tree serves both colour-masonry breakpoint plans.
-   Only leading thumbnails from the two breakpoint plans load eagerly; the rest
-   wait until within 300px of the viewport using one shared observer. Layout slots,
-   responsive sources and hover fades are unchanged; no-script images remain
-   available.
+  Only leading thumbnails from the two breakpoint plans load eagerly; the rest
+  wait until within 300px of the viewport using one shared observer. Gallery
+  thumbnails use 256–5120px responsive candidates, a 640px plain `src` and
+  the same single fallback for deferred images without JavaScript.
   Colour-masonry repairs retain 6% gutters and existing colour rules, sampling
   up to 85 anchors per sweep with five nearby swaps within the existing work budget.
   Opening a photo starts the exit fade and responsive image request together;
   the detail view fades in once its image has decoded. The fixed name link
   stays visible throughout.
-- Photograph pages are image-only; the footer biography also supplies the homepage
-  description. Admin uses the vendored shared CMS workspace, local Red Hat fonts,
+- Photograph pages are image-only. Their search and social titles use the CMS
+  photograph title followed by ` | Elliot Mairet`, with a readable filename
+  fallback. The homepage title is separately editable; the footer biography
+  supplies its description. See [metadata and editing](docs/public-gallery.md#text-and-metadata).
+- Admin uses the vendored shared CMS workspace, local Red Hat fonts,
   ruled section headings, square-edged monochrome controls and System / Light /
   Dark appearance under **Account**, alongside View site and Sign out. The active
   tab labels each main view. A single hover outline glides for 250ms

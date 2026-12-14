@@ -19,13 +19,22 @@ function heroSettled(event: SyntheticEvent<HTMLImageElement>) {
   void revealPhotoPage(event.currentTarget);
 }
 
-export function FadingImage({ hero, ...props }: ImageProps & { hero?: boolean }) {
+export function FadingImage({ hero, thumbnail, ...props }: ImageProps & { hero?: boolean; thumbnail?: boolean }) {
   // Keep the generated srcset out of the serialized component payload.
   const { props: imageProps } = getImageProps({
     ...props,
     loader: photographImageLoader,
   });
   const deferred = !hero && props.loading === "lazy";
+  // Next also emits icon sizes. Keep the full high-DPR range for wide galleries.
+  const srcSet = thumbnail
+    ? imageProps.srcSet?.split(", ").filter(candidate => !/ (64|96|128)w$/.test(candidate)).join(", ")
+    : imageProps.srcSet;
+  // Next defaults src to the widest candidate (5120px). Clients that ignore
+  // srcset should get a thumbnail, not a full-screen rendition.
+  const src = thumbnail && typeof props.src === "string"
+    ? photographImageLoader({ src: props.src, width: 640, quality: 74 })
+    : imageProps.src;
 
   return (
     <>
@@ -33,11 +42,11 @@ export function FadingImage({ hero, ...props }: ImageProps & { hero?: boolean })
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         {...imageProps}
-        src={deferred ? undefined : imageProps.src}
-        srcSet={deferred ? undefined : imageProps.srcSet}
+        src={deferred ? undefined : src}
+        srcSet={deferred ? undefined : srcSet}
         data-deferred-photograph={deferred ? "" : undefined}
-        data-thumbnail-src={deferred ? imageProps.src : undefined}
-        data-thumbnail-srcset={deferred ? imageProps.srcSet : undefined}
+        data-thumbnail-src={deferred ? src : undefined}
+        data-thumbnail-srcset={deferred ? srcSet : undefined}
         alt={props.alt}
         data-photograph=""
         onError={hero ? heroSettled : undefined}
@@ -48,7 +57,15 @@ export function FadingImage({ hero, ...props }: ImageProps & { hero?: boolean })
       {deferred ? (
         <noscript>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img {...imageProps} alt={props.alt} data-photograph="" style={props.style} />
+          <img
+            {...imageProps}
+            src={src}
+            srcSet={thumbnail ? undefined : imageProps.srcSet}
+            sizes={thumbnail ? undefined : imageProps.sizes}
+            alt={props.alt}
+            data-photograph=""
+            style={props.style}
+          />
         </noscript>
       ) : null}
     </>

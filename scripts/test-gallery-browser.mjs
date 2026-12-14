@@ -166,6 +166,18 @@ try {
           assert.equal(await page.locator("article a").last().evaluate(link => document.activeElement === link), true,
             "deferred links remain focusable without a load-more interaction");
           if (width === 390) {
+            const widths = [256, 320, 384, 480, 640, 768, 960, 1200, 1600, 2048, 2560, 3200, 3840, 5120];
+            const sources = await page.locator("article img").evaluateAll(images => images.map(image => ({
+              src: image.dataset.thumbnailSrc ?? image.getAttribute("src"),
+              srcset: image.dataset.thumbnailSrcset ?? image.srcset,
+              sizes: image.sizes,
+            })));
+            for (const { src, srcset, sizes } of sources) {
+              assert.equal(sizes, galleryImageSizes);
+              const path = srcset.split("?")[0];
+              assert.equal(src, `${path}?width=640&quality=74`);
+              assert.equal(srcset, widths.map(width => `${path}?width=${width}&quality=74 ${width}w`).join(", "));
+            }
             const noScript = await browser.newContext({
               viewport: { width, height: 844 }, javaScriptEnabled: false, serviceWorkers: "block",
             });
@@ -182,6 +194,14 @@ try {
                 "no-script fallback shows exactly one image in each slot");
               assert.equal(await fallback.locator("article img:visible").evaluateAll(images =>
                 images.every(image => image.complete && image.naturalWidth > 0)), true);
+              const fallbacks = await fallback.locator("article noscript img").evaluateAll(images =>
+                images.map(image => [image.getAttribute("src"), image.getAttribute("srcset"), image.getAttribute("sizes")]));
+              assert.equal(fallbacks.length, photographs.length - 4, "only the four fixture leaders omit the fallback");
+              for (const [src, srcset, sizes] of fallbacks) {
+                assert.match(src, /^\/images\/\d+\.svg\?width=640&quality=74$/);
+                assert.equal(srcset, null);
+                assert.equal(sizes, null);
+              }
             } finally { await noScript.close(); }
           }
         }
