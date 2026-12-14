@@ -1,4 +1,4 @@
-/* Admin-only shadcn tokens. No :root, body, radius or public-gallery overrides. */
+/* Admin-only shadcn tokens. */
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -16,6 +16,18 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+}
+
+/* Elastic overscroll exposes the document behind a full-page workspace. */
+:is(html, body):has(.cms-workspace:not([data-cms-inline])) {
+  color-scheme: light dark;
+  background-color: light-dark(#fff, #000);
+}
+:is(html, body):has(.cms-workspace[data-cms-theme="light"]:not([data-cms-inline])) {
+  color-scheme: light;
+}
+:is(html, body):has(.cms-workspace[data-cms-theme="dark"]:not([data-cms-inline])) {
+  color-scheme: dark;
 }
 
 .admin-ui {
