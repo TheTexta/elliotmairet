@@ -201,6 +201,17 @@ export function runColourSelectionTests(require) {
     reset(); mount(); resolve(0, [photo("first.jpg")]); await ready();
     check(feedback() === "No similar photographs found." && !retry(), "Successful empty matches differ from failure");
     check(node("nav button") && node("img"), "Empty result keeps photograph and swatches usable");
+
+    const intersectionObserver = window.IntersectionObserver;
+    window.IntersectionObserver = undefined;
+    try {
+      reset(); mount(); click(swatch(0)); resolve(0); await ready();
+      check(matches().length === 82 && hasColourMatches("dark"),
+        "Without IntersectionObserver, every matching photograph remains available");
+    } finally {
+      window.IntersectionObserver = intersectionObserver;
+    }
+
     check(unexpectedFetches.length === 0, "Fixture makes no unexpected fetch calls");
     window.testResults = { passed: checks.length, checks };
   })().catch(error => {

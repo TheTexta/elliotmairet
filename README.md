@@ -74,6 +74,8 @@ Supabase to prerender routes and can fail if the database/schema is unavailable.
   photograph title followed by ` | Elliot Mairet`, with a readable filename
   fallback. The homepage title is separately editable; the footer biography
   supplies its description. See [metadata and editing](docs/public-gallery.md#text-and-metadata).
+  Similar-colour results appear in batches of 36 when `IntersectionObserver` is
+  available; otherwise all matches are shown.
 - Admin uses the vendored shared CMS workspace, local Red Hat fonts,
   ruled section headings, square-edged monochrome controls and System / Light /
   Dark appearance under **Account**, alongside View site and Sign out. The active

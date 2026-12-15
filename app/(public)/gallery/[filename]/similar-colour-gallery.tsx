@@ -52,7 +52,8 @@ export function SimilarColourGallery({
   const [status, setStatus] = useState<
     "idle" | "loading" | "fading-out" | "error"
   >("loading");
-  const hasMore = Boolean(matches && visibleCount < matches.length);
+  const hasMore = typeof IntersectionObserver !== "undefined"
+    && Boolean(matches && visibleCount < matches.length);
   const isPending = status === "loading" || status === "fading-out";
   const isSwitchingColour = isPending && matches !== undefined && !isRetrying;
   const hasPreviousResults = Boolean(matches?.length);
@@ -210,7 +211,7 @@ export function SimilarColourGallery({
             <PhotoGallery
               ariaLabel="Photographs ordered by colour similarity"
               layout="grid"
-              photographs={matches.slice(0, visibleCount)}
+              photographs={hasMore ? matches.slice(0, visibleCount) : matches}
             />
             {hasMore ? (
               <div aria-hidden="true" className="h-px" ref={loadTriggerRef} />
