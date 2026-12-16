@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { runInNewContext } from "node:vm";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -19,12 +19,14 @@ import { masonryGap, masonryGeometry, photographAspectRatio } from "../lib/photo
 const root = fileURLToPath(new URL("../", import.meta.url));
 const require = createRequire(import.meta.url);
 const gallery = "app/(public)/gallery/";
-function load(relative, mocks = {}) {
-  const source = ts.transpileModule(readFileSync(join(root, relative), "utf8"), {
+function compile(relative) {
+  return ts.transpileModule(readFileSync(join(root, relative), "utf8"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
   }).outputText;
+}
+function load(relative, mocks = {}) {
   const exports = {};
-  runInNewContext(source, { exports, process: { env: {} }, require: name => mocks[name] ?? require(name) });
+  runInNewContext(compile(relative), { exports, process: { env: {} }, require: name => mocks[name] ?? require(name) });
   return exports;
 }
 // Outside Next's bundler there is no injected __NEXT_IMAGE_OPTS. Use the same
@@ -72,12 +74,123 @@ const css = (await postcss([tailwindcss({ base: root })]).process(
   { from: join(root, "gallery-fixture.css") },
 )).css;
 const html = new Map([["/", markup(false)], ["/eager", markup(true)]]);
-// Exercise the real observer without needing a Next build or adapting a router.
-// React's callback-ref attachment is covered separately in the component tests.
-const script = "const exports = {};\n" + ts.transpileModule(
-  readFileSync(join(root, gallery, "thumbnail-loading.ts"), "utf8"),
-  { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } },
-).outputText + '\ndocument.querySelectorAll("[data-deferred-photograph]").forEach(exports.observeThumbnail); window.fixtureReady = true;';
+// Drive the native observer for the static archive's network and geometry checks.
+const script = "const exports = {};\n" + compile(gallery + "thumbnail-loading.ts") +
+  '\ndocument.querySelectorAll("[data-deferred-photograph]").forEach(exports.observeThumbnail); window.fixtureReady = true;';
+
+async function testMountedThumbnails(browser) {
+  // Use the same development React builds as the colour-selection browser fixture.
+  const modules = Object.fromEntries(Object.entries({
+    react: "react/cjs/react.development.js",
+    "react/jsx-runtime": "react/cjs/react-jsx-runtime.development.js",
+    "react-dom": "react-dom/cjs/react-dom.development.js",
+    "react-dom/client": "react-dom/cjs/react-dom-client.development.js",
+    scheduler: "scheduler/cjs/scheduler.development.js",
+  }).map(([name, file]) => {
+    const [packageName, ...path] = file.split("/");
+    return [name, readFileSync(new URL(path.join("/"), pathToFileURL(require.resolve(`${packageName}/package.json`))), "utf8")];
+  }));
+  Object.assign(modules, {
+    "./fading-image": compile(gallery + "fading-image.tsx"),
+    "./thumbnail-loading": compile(gallery + "thumbnail-loading.ts"),
+    "./photo-transition": "",
+    "./transition-link": "",
+    "@/lib/photographs/image-loader": "exports.__esModule = true; exports.default = ({ src }) => src;",
+    "next/image": `exports.getImageProps = ({ loader, ...props }) => ({
+      props: { ...props, srcSet: props.src + " 320w, " + props.src + " 640w" },
+    });`,
+  });
+  const bundle = Object.entries(modules).map(([name, source]) =>
+    `${JSON.stringify(name)}: function(module, exports, require) {\n${source}\n}`).join(",\n");
+  const content = `(() => {
+    const process = { env: { NODE_ENV: "development" } };
+    const modules = { ${bundle} }, cache = {};
+    window.requireGalleryFixture = function require(name) {
+      if (!Object.hasOwn(cache, name)) {
+        const module = cache[name] = { exports: {} };
+        modules[name](module, module.exports, require);
+      }
+      return cache[name].exports;
+    };
+  })();`;
+
+  const context = await browser.newContext({ serviceWorkers: "block" });
+  const blocked = [], errors = [];
+  try {
+    await context.route(/^https?:/, route => {
+      blocked.push(route.request().url());
+      return route.abort();
+    });
+    // Separate pages give each capability its own observer singleton.
+    for (const withObserver of [true, false]) {
+      const page = await context.newPage();
+      page.on("pageerror", error => errors.push(error.message));
+      await page.setContent('<!doctype html><div id="root"></div>');
+      await page.addScriptTag({ content });
+      await page.evaluate(withObserver => {
+        const calls = [], observers = [];
+        window.IntersectionObserver = withObserver ? class {
+          constructor(callback) { observers.push(callback); }
+          observe(target) { calls.push(["observe", target]); }
+          unobserve(target) { calls.push(["unobserve", target]); }
+        } : undefined;
+        const require = window.requireGalleryFixture;
+        const { createElement, StrictMode } = require("react");
+        const { createRoot } = require("react-dom/client");
+        const { flushSync } = require("react-dom");
+        const { FadingImage } = require("./fading-image");
+        const container = document.querySelector("#root");
+        const root = createRoot(container);
+        const src = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480"/>');
+        const srcSet = `${src} 320w, ${src} 640w`;
+        const props = { src, loading: "lazy", thumbnail: true, alt: "Fixture thumbnail", width: 640, height: 480, sizes: "100vw" };
+        const check = (condition, message) => { if (!condition) throw new Error(message); };
+        const hasSources = image => image.getAttribute("src") === src && image.getAttribute("srcset") === srcSet;
+        const isDeferred = image => !image.hasAttribute("src") && !image.hasAttribute("srcset");
+        function mount() {
+          flushSync(() => root.render(createElement(StrictMode, null, createElement(FadingImage, props))));
+          const image = container.querySelector("[data-deferred-photograph]");
+          check(image?.isConnected, "React mounted the deferred thumbnail");
+          return image;
+        }
+        function expectCalls(image, ...actions) {
+          const actual = calls.splice(0);
+          check(actual.length === actions.length && actual.every(([action, target], i) => action === actions[i] && target === image),
+            `Expected ${actions.join(", ")} on the same thumbnail; got ${actual.map(([action]) => action).join(", ")}`);
+        }
+
+        try {
+          const first = mount();
+          if (!withObserver) {
+            check(hasSources(first), "Without IntersectionObserver, the mounted ref installs both sources immediately");
+            return;
+          }
+          expectCalls(first, "observe", "unobserve", "observe");
+          check(isDeferred(first), "StrictMode replay leaves the thumbnail deferred");
+          flushSync(() => root.render(null));
+          expectCalls(first, "unobserve");
+          check(!first.isConnected && isDeferred(first), "Unmount before intersection releases the still-deferred node");
+
+          const second = mount();
+          check(second !== first && isDeferred(second), "Remount creates a fresh deferred image");
+          expectCalls(second, "observe", "unobserve", "observe");
+          check(observers.length === 1, "The remount reuses the shared observer");
+          observers[0]([{ target: second, isIntersecting: true }]);
+          check(hasSources(second) && isDeferred(first), "Intersection promotes only the remounted thumbnail's sources");
+          expectCalls(second, "unobserve");
+        } finally {
+          root.unmount();
+        }
+      }, withObserver);
+      await page.close();
+    }
+    assert.deepEqual(blocked, [], "mounted thumbnail fixture makes no external requests");
+    assert.deepEqual(errors, [], "no mounted thumbnail browser errors");
+  } finally {
+    await context.close();
+  }
+}
+
 let server, browser;
 try {
   server = createServer((request, response) => {
@@ -95,6 +208,7 @@ try {
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
   const origin = `http://127.0.0.1:${server.address().port}`;
   browser = await chromium.launch({ timeout: 15_000 });
+  await testMountedThumbnails(browser);
   for (const width of [390, 1440]) {
     let baseline;
     for (const eager of [true, false]) {
