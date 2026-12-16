@@ -137,6 +137,9 @@ npm run test:e2e # Finite offline colour, CMS and gallery browser fixtures
 npm run verify  # check + test + test:e2e; same gates as CI
 ```
 
+GitHub Actions runs offline checks for each push. A newer update to the same
+pull request cancels the superseded PR run without cancelling push checks.
+
 Browser fixtures require installed Playwright Chromium (`npx --no-install
 playwright install chromium`, once). They use synthetic data, block unexpected
 requests and do not load environment files. The gallery fixture compares all
