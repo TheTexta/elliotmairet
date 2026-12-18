@@ -129,6 +129,10 @@ Supabase to prerender routes and can fail if the database/schema is unavailable.
 
 ## Checks and documentation
 
+Each push to `main` also runs lint and unit tests on the repository’s MSI
+runner. Required checks stay on GitHub-hosted runners. Review fork workflow
+changes before approving a run, especially changes to `runs-on`.
+
 ```bash
 npm run doctor        # Read-only local Node/dependency/native-runtime diagnostics
 npm run check         # Lint + Next route types + TypeScript
