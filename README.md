@@ -137,8 +137,16 @@ npm run test:e2e # Finite offline colour, CMS and gallery browser fixtures
 npm run verify  # check + test + test:e2e; same gates as CI
 ```
 
-GitHub Actions runs offline checks for each push. A newer update to the same
-pull request cancels the superseded PR run without cancelling push checks.
+[Offline checks](.github/workflows/checks.yml) runs on pushes and pull requests.
+Pull requests to `main` require `checks`, `Vercel`, `Repair policy` and
+`Repair release`.
+A newer PR update cancels the superseded PR run without cancelling push checks.
+
+If a push run is missing, GMK Reviews can dispatch the workflow on `main` with
+the full 40-character commit SHA as `revision`. In `Recovery checks`, confirm
+that the `Checked out recovery revision` log matches the missed commit. GitHub
+associates the dispatch with `main`; use the checkout log to identify the
+revision that actually ran the offline checks.
 
 Browser fixtures require installed Playwright Chromium (`npx --no-install
 playwright install chromium`, once). They use synthetic data, block unexpected
