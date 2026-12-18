@@ -138,7 +138,8 @@ npm run verify  # check + test + test:e2e; same gates as CI
 ```
 
 [Offline checks](.github/workflows/checks.yml) runs on pushes and pull requests.
-Pull requests require the `checks` job and the separate `Vercel` check.
+Pull requests to `main` require `checks`, `Vercel`, `Repair policy` and
+`Repair release`.
 A newer PR update cancels the superseded PR run without cancelling push checks.
 
 If a push run is missing, GMK Reviews can dispatch the workflow on `main` with
