@@ -1,5 +1,6 @@
 // Explicit opt-in local Docker suite. Owns only its random --rm container.
 // NEVER inherits the default Docker context; refuses any other daemon socket.
+// The offline runner discovers only *.test.mjs files.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";

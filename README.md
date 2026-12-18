@@ -130,11 +130,13 @@ Supabase to prerender routes and can fail if the database/schema is unavailable.
 ## Checks and documentation
 
 ```bash
-npm run doctor   # Read-only local Node/dependency/native-runtime diagnostics
-npm run check    # Lint + Next route types + TypeScript
-npm test        # Offline unit/integration suites, including layout/backfill tests
-npm run test:e2e # Finite offline colour, CMS and gallery browser fixtures
-npm run verify  # check + test + test:e2e; same gates as CI
+npm run doctor        # Read-only local Node/dependency/native-runtime diagnostics
+npm run check         # Lint + Next route types + TypeScript
+npm run lint:fix      # Apply ESLint autofixes
+npm test             # Discover and run offline Node tests (also npm run test:unit)
+npm run test:coverage # Run the same Node tests with a local coverage report
+npm run test:e2e      # Finite offline colour, CMS and gallery browser fixtures
+npm run verify        # check + test + test:e2e; same gates as CI
 ```
 
 [Offline checks](.github/workflows/checks.yml) runs on pushes and pull requests.
