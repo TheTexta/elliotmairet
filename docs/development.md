@@ -116,11 +116,23 @@ or checks production health. Missing Chromium is a warning there; browser suites
 fail if it cannot launch.
 
 `check` runs lint, `next typegen` and `tsc --noEmit --incremental false`.
-`test` preserves the individual suites below (including layout and backfill);
+Lint treats warnings as failures and includes type-aware checks for dropped
+promises, promises in synchronous contexts and awaiting non-promises. Use
+`npm run lint:fix` for ESLint's autofixes.
+
+`npm test` runs `npm run test:unit`. Add offline Node tests as `*.test.mjs` in
+`app`, `components`, `lib` or `scripts`; discovery runs each file once, including
+layout and backfill, even when several focused aliases can run the same file.
+Tests that need a database or another separately provisioned fixture stay outside
+that naming convention. `npm run test:coverage` runs the same suite and prints
+Node's native coverage for instrumented modules, excluding `*.test.mjs` files.
+It has no CI threshold and does not report browser execution or code loaded
+through anonymous VM fixtures.
+
 `test:e2e` runs the finite colour, CMS and gallery browser fixtures. `verify`
-combines these exact gates. CI uses the same commands, installing dependencies
-and Playwright Chromium/OS dependencies first. The local commands never install
-dependencies automatically.
+combines `check`, `test` and `test:e2e`. CI uses the same commands, installing
+dependencies and Playwright Chromium/OS dependencies first. The local commands
+never install dependencies automatically.
 
 Individual suites:
 

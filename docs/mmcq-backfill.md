@@ -161,9 +161,9 @@ operator steps; this script does not perform them.
 ## Offline checks
 
 ```bash
-node --test scripts/backfill-mmcq-palettes.test.mjs
+npm run test:palette:backfill
 DOCKER_HOST=unix:///Users/dexteryoung/.colima/elliot-palette-tests/docker.sock \
-  node --test scripts/backfill-mmcq-palettes.sql.test.mjs
+  npm run test:palette:backfill:db
 ```
 
 The SQL suite refuses any other Docker daemon, never changes global contexts,
