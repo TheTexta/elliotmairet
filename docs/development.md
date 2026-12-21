@@ -29,6 +29,8 @@ exceptions are in [`dependency-updates.md`](dependency-updates.md).
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Required public client key. Legacy `NEXT_PUBLIC_SUPABASE_ANON_KEY` is also accepted. |
 | `CMS_ACCESS_MODE` | Server-only: unset / `legacy` preserves existing access; optional `shadow` compares shared `elliot` membership after verified Auth, without changing legacy decisions. Shared cutover is blocked pending Elliot-specific RLS/RPC review. See [CMS integration](shared-cms.md). |
 | `CMS_MEDIA_DELETE_ENABLED` | Server-only, default off. Keep unset / `false` for Media inspection rollout. Only exact `true` enables the new guarded Media deletion action/UI, requiring separate approval. Inspection and existing Photos/maintenance actions are unaffected. See [Media inventory](photograph-storage.md#media-inventory). |
+| `DEXTERY_MEDIA_ENABLED` | Server-only, default off. Exact `true` enables the shared library in Media and its authenticated proxy. |
+| `DEXTERY_MEDIA_ORIGIN`, `DEXTERY_MEDIA_TOKEN` | Server-only, canonical HTTPS media API origin and bearer scoped to project `elliot`. Required when enabling the shared library. |
 | `NEXT_PUBLIC_CLOUDFLARE_R2_PUBLIC_URL` | HTTPS published-image base, including the project prefix, e.g. `https://images.dextery.dev/elliotmairet`. |
 | `NEXT_PUBLIC_CLOUDFLARE_R2_MEDIA_URL` | Example/compatibility media base; present in the template but not currently read by application code. |
 | `CLOUDFLARE_S3_API_ENDPOINT` | Server-only R2 HTTPS origin, without a path, query or embedded credentials. |
@@ -59,6 +61,32 @@ Keep all privileged credentials server-side and out of Git, logs and
 `NEXT_PUBLIC_*`. Normal admin operations use authenticated users and RLS, not a
 service-role key. Configure the corresponding Vercel environment explicitly and
 redeploy after rotating a public client key.
+
+### Shared media library
+
+The shared library appears in `/admin/media` above the existing storage
+inventory. Enable it only against a shared media service configured for
+`elliot` and its `/assets` contract. Each request to
+`/api/admin/dextery-media/assets` and its subpaths verifies the existing Elliot
+administrator session. Mutations require the same browser origin. The proxy
+returns private, uncached responses and does not expose publishing or withdrawal.
+
+Uploads go directly to the storage service in signed parts. To recover a paused
+or interrupted upload after reload, find the incomplete record, choose **Resume**,
+then reselect the same original. Processing runs on the shared media service.
+Video preview uses native HLS where available and loads `hls.js` on demand
+elsewhere. Preview links expire; refresh the open preview to request a new one.
+Signed links are not persisted by this app.
+
+The media service processes private images independently of the public photograph
+catalogue. Existing photo releases still use `/admin/photos/upload`, including its
+EXIF, palette, cache invalidation and provider-aware cleanup workflow. Vendored
+SDK files in `lib/dextery-media` come from infrastructure's `video/client`; update
+the three files together.
+
+`npm run test:cms-browser` tests the library with local responses and simulated
+storage. For decoded HLS playback in the same suite, set `CMS_TEST_HLS_FIXTURE`
+to a local directory containing `master.m3u8` and its files.
 
 ## Schema and admin access
 
