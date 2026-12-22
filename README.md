@@ -126,6 +126,11 @@ Supabase to prerender routes and can fail if the database/schema is unavailable.
   deletion/absence verification for that provider. Unknown files also remain
   inspect-only; catalogue withdrawal and queue maintenance
   stay separate. See [Media safety and rollout](docs/photograph-storage.md#media-inventory).
+- **Shared library** in Media is off by default. With `DEXTERY_MEDIA_ENABLED=true`
+  and an Elliot-scoped server credential, administrators can upload private videos
+  and images, resume incomplete transfers, search the library, and preview processed
+  files (including HLS video). Public photograph uploads still use the existing
+  Photos workflow. See [shared media setup](docs/development.md#shared-media-library).
 
 ## Checks and documentation
 
