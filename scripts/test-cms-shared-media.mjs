@@ -126,4 +126,5 @@ export async function testCmsSharedMedia({ page, origin, screenshots }) {
   assert.equal(puts, 5, "Resume skips the already confirmed first part");
   assert.ok(await page.getByText("Catalogue photograph.jpg", { exact: true }).isVisible());
   console.log(`Shared Media: browse, private preview${fullMedia ? " with HLS playback" : " and HLS manifest"}, interrupted transfer, resume after reload and legacy inventory passed`);
+  if (process.env.DEX_EVIDENCE_DIR) console.log("DEX_COMPLETE " + JSON.stringify({ id: "elliot.shared-media" }));
 }

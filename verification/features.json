@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "features": [
+    {
+      "id": "admin.edit-photos-and-manage-media",
+      "name": "Edit photographs and inspect the media library",
+      "journey": "Edit fixture photograph metadata and check that a failed save keeps the edit. Inspect legacy media without deleting it, then interrupt and resume a private shared upload without sending the confirmed part again.",
+      "scripts": ["test:cms-browser"],
+      "files": [
+        "scripts/test-cms-browser.mjs",
+        "scripts/test-cms-save-contracts.mjs",
+        "scripts/test-cms-shared-media.mjs"
+      ],
+      "covers": ["cms", "media"]
+    },
+    {
+      "id": "gallery.browse",
+      "name": "Browse the photograph catalogue",
+      "journey": "Open the fixture gallery, scroll through reserved thumbnail slots and focus a photograph link by keyboard. Check that thumbnail loading preserves the layout, limits initial mobile requests and leaves the gallery usable without JavaScript.",
+      "scripts": ["test:gallery-browser"],
+      "files": ["scripts/test-gallery-browser.mjs"],
+      "covers": ["public"]
+    },
+    {
+      "id": "gallery.select-colour",
+      "name": "Find similar photographs by colour",
+      "journey": "Choose a palette swatch on a fixture photograph, retry a failed search with the keyboard and check that every match remains available when IntersectionObserver is absent.",
+      "scripts": ["test:colour-browser"],
+      "files": [
+        "scripts/run-colour-selection-browser.mjs",
+        "scripts/fixtures/colour-selection-browser.mjs"
+      ],
+      "covers": ["public"]
+    }
+  ]
+}

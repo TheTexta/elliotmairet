@@ -113,3 +113,4 @@ try {
   // Cleanup also runs on suite failure, timeout and failed browser launch.
   try { await browser?.close(); } finally { await fixture?.close(); }
 }
+if (process.env.DEX_EVIDENCE_DIR && !process.exitCode) console.log("DEX_COMPLETE " + JSON.stringify({ id: "elliot.colour" }));

@@ -134,9 +134,13 @@ Supabase to prerender routes and can fail if the database/schema is unavailable.
 
 ## Checks and documentation
 
+`npm run check:features` validates the [feature map](verification/features.json),
+CMS hashes and browser imports. Update `verification/check.mjs` and
+`verification/imports.mjs` together from the infrastructure toolkit.
+
 ```bash
 npm run doctor        # Read-only local Node/dependency/native-runtime diagnostics
-npm run check         # Lint + Next route types + TypeScript
+npm run check         # Feature checks + lint + Next route types + TypeScript
 npm run lint:fix      # Apply ESLint autofixes
 npm test             # Discover and run offline Node tests (also npm run test:unit)
 npm run test:coverage # Run the same Node tests with a local coverage report
