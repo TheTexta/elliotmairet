@@ -1,14 +1,24 @@
 # Meat Computer: controlled preview release
 
-At app release preflight, 2026-12-14 UTC, DSCF7058 was the only published preview.
-The other four rows already exist; never replay an upload to create them.
-The account-specific manifest and Worker patch are in the private infrastructure
-repository, `docs/releases/elliot-meat-computer/`. Do not use the broader
-development Worker for this release.
+On 2026-12-14 UTC, all five pinned previews were published and verified:
+DSCF7058, DSCF6413, DSCF7103, DSCF7123, and DSCF7137. The release reused the
+DSCF7058 canary and created one versioned JPEG for each of the other four
+existing catalogue rows. Do not replay uploads for these rows.
 
-## Release boundary
+The release Worker serves stored previews for the five pinned original
+revisions at width 1200 and request quality 82. Other requests, changed source
+revisions, and missing previews use live delivery. Verification confirmed
+stored JPEGs with matching HEAD responses, AVIF and WebP negotiation,
+format-specific 304 responses, and unchanged originals.
 
-Base `8c49fc46f8865fa279cd9845bab37729a4d11772`. Isolate only the following:
+The release evidence, account-specific manifest, Worker patch, and rollback
+versions are in the private infrastructure repository at
+`docs/releases/elliot-meat-computer/`.
+
+## App release scope
+
+The app release was based on `8c49fc46f8865fa279cd9845bab37729a4d11772`
+and included:
 
 - `.env.example`, `lib/r2/{image-variants,previews,variant-keys,server}.ts`,
   `lib/photographs/publication.ts`, `lib/media/inventory.ts`, admin `actions.ts`
@@ -16,9 +26,8 @@ Base `8c49fc46f8865fa279cd9845bab37729a4d11772`. Isolate only the following:
 - Preview and image-variant tests, `lib/media/r2.test.mjs`, admin actions and
   photo route tests, **only** the additional mock import for `@/lib/r2/variant-keys`
   in `lib/site-content/queries.test.mjs`.
-- `scripts/{audit-image-previews,prepare-image-variants,meat-computer-previews,test-meat-computer}.mjs`,
-  these instructions and relevant storage documentation. Keep pending SEO,
-  public gallery and unrelated changes separate. No migrations or global CMS writes.
+- `scripts/{audit-image-previews,prepare-image-variants,meat-computer-previews,test-meat-computer}.mjs`
+  and the relevant storage documentation.
 
 The approved private-staging exception to gate 1 passed on 2026-12-14 at
 01:14 UTC. Only the shared account was available. A random disposable key in
@@ -29,8 +38,9 @@ stale DELETE with 412; both retained exact bytes. Matching DELETE returned
 used for this test. Authenticated route and withdrawal tests used isolated
 fixtures, with no live admin writes or automatic text jobs.
 
-`ELLIOT_PREVIEW_WRITES=false` and `CMS_MEDIA_DELETE_ENABLED=false` for this
-release. Keep normal provider-aware withdrawal and File maintenance available.
+The release kept `ELLIOT_PREVIEW_WRITES=false` and
+`CMS_MEDIA_DELETE_ENABLED=false`. Keep normal provider-aware withdrawal and
+File maintenance available.
 The upload opt-in is independent and remains deferred. When approved, it
 generates only a JPEG after authenticated catalogue commit. Replay uses current
 published bytes, not a staging URL. Preview errors log `admin_r2_preview_pending`
@@ -47,8 +57,9 @@ withdrawal or replacement only against its observed PUT ETag. Do not allow
 simultaneous replacement, withdrawal and manual reconciliation: identical
 ETag rewrites and late commits cannot be ruled out across services.
 
-The JPEG recipe uses oriented source dimensions, no enlargement and a floored
-height, progressive quality 86, 4:4:4. Object keys are
+The stored JPEG recipe uses oriented source dimensions, no enlargement, a
+floored height, and progressive quality 86 with 4:4:4 chroma sampling. Quality
+82 is the Worker request parameter. Object keys are
 `__image-variants/v1/<sha256(storage_path)>/<sourcesha256>/1200.jpg`.
 Use a new namespace for incompatible recipes. For a local-only audit run
 `node --experimental-strip-types scripts/audit-image-previews.mjs SNAPSHOT.json`.
@@ -69,9 +80,9 @@ verification. Keep local files private.
    does not document conditional DELETE. Do not substitute a blind DELETE.
 2. Verify the authenticated reservation, commit, replay and withdrawal paths
    in isolation with automatic text disabled. Verify access to HEAD/GET/LIST
-   and narrowly scoped writes. Deploy the cleanup-aware app separately after
-   approval, keeping both switches off. Verify Media groups DSCF7058 under the
-   original. Confirm the currently active app and Worker before every change.
+   and narrowly scoped writes. Confirm the active app is cleanup-aware, both
+   switches are off, and Media groups previews under their originals. Confirm
+   the active app and Worker versions before every change.
 3. Rehearse locally from this repo with the infrastructure release directory
    as `$RELEASE`, prepared `cloudflare-assets` as `$ASSETS`, and five checksum-
    verified full originals (named `20261017-DSCFnnnn.jpg`) as `$ORIGINALS`:
@@ -84,40 +95,39 @@ verification. Keep local files private.
    credentials. It exercises a lost first acknowledgement, ordered creates,
    checksums, decoded pixels, old-source bypass, 429/524, rollback and
    conditional withdrawal with the writer disabled.
-4. After explicit approval publish only the prepared five-pin Worker. Confirm
-   existing stored JPEG, modern negotiation, live misses and other tenants.
-   Freeze edits to the five records and drain in-flight jobs during promotion.
+4. Get separate approval for any further Worker rollout. Freeze edits to
+   affected records and drain in-flight jobs during promotion. Verify stored
+   JPEGs, AVIF and WebP negotiation, live delivery on misses, and other tenants.
 
-## Operator procedure
+## Verify the published previews
 
 Run from a trusted server-side checkout with the verified account, published
 bucket, production Supabase URL and public read key. Protect the local journal
 `build/meat-computer.jsonl`. The script verifies a SHA-256-pinned manifest and
-scans just five exact rows, full originals and their v1 prefixes. The check
-below is remote read-only; image generation happens in memory:
+scans just five exact rows, full originals and their v1 prefixes. Set
+`$RELEASE` to the infrastructure release directory. The check is remote
+read-only and generates the comparison images in memory:
 
 ```sh
 node --experimental-strip-types --env-file=.env.local scripts/meat-computer-previews.mjs "$RELEASE/preview-pins.json" --check
 ```
 
-Only with separate release authorization, replace `--check` by exactly one
-`--create=NUMBER`, in order **6413 → 7103 → 7123 → 7137**. No loop. Every run
-requires a valid 7058, no gaps or unexpected versions, rechecks the selected
-row and source, and can issue at most one create-only PUT. The reviewed runner
-does not repair or delete. A source or recipe mismatch requires a new review.
-Keep the journal, including intent, and save public delivery evidence before
-moving to the next number. Stop on failures or an unknown response. Drain
-in-flight writes, rerun `--check`, and inspect the selected key. A 404 alone
-cannot rule out a late commit. Skip verified success; separately review any
-orphan, withdrawal, corruption or conflict. Never retry with overwrite.
+The December 14 rollout ran one authorized create-only PUT per additional
+preview in order **6413 → 7103 → 7123 → 7137**, with read-back and public
+verification before the next write. Final `--check` confirmed five valid
+versions. The release is complete. Use `--check` for verification and review
+any missing, changed, or corrupt preview separately. The runner has no repair
+or delete mode.
 
 ## Recovery
 
-Stop the runner; leave new-upload writes off. Revert delivery to the recorded
-DSCF7058-only version, preserving R2 bytes and the cleanup-aware app. An app
-rollback predating preview ownership requires suspending withdrawal and File
-maintenance for affected paths until safe cleanup is restored. Old v1 objects
-can remain public through the legacy root, even when the Worker ignores them.
+Stop the runner and leave new-upload writes off. Confirm the active Worker
+version before using the release record to select a rollback. The recorded
+rollback for December 14 was the DSCF7058-only Worker version. Preserve R2
+bytes and the cleanup-aware app. An app rollback predating preview ownership
+requires suspending withdrawal and File maintenance for affected paths until
+safe cleanup is restored. Old v1 objects can remain public through the legacy
+root, even when the Worker ignores them.
 Removal is separate; only withdraw the original when withdrawal itself is
 authorized. On partial removal preserve the existing reservation, inspect
 current versions, then use guarded File maintenance, never a direct key delete.
