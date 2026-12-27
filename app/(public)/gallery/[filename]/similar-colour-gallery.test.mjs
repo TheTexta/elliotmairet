@@ -13,15 +13,10 @@ const source = ts.transpileModule(readFileSync(new URL("./similar-colour-gallery
 }).outputText;
 const exports = {};
 runInNewContext(source, { exports, require(name) {
-  if (name === "motion/react") return {
-    useReducedMotion: () => true,
-    motion: { button: ({ style, title, type, children, ...props }) => createElement("button", {
-      style, title, type, "aria-label": props["aria-label"], "aria-pressed": props["aria-pressed"],
-    }, children) },
-  };
   if (name === "@/lib/photographs/find-colour-matches") return {};
   if (name === "@/lib/photographs/colour-palettes") return {};
   if (name === "../photo-gallery") return { PhotoGallery: () => null };
+  if (name === "../thumbnail-loading") return {};
   return require(name);
 } });
 

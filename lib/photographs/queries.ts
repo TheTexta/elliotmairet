@@ -1,18 +1,14 @@
 import { unstable_cache } from "next/cache";
-import type { PostgrestError } from "@supabase/supabase-js";
+import { cache } from "react";
 
 import { cacheTags } from "@/lib/cache-tags";
 import { createPublicClient } from "@/lib/supabase/public";
-import type { CaptionMode } from "./text";
+import {
+  decodeCatalogue, decodePalette, snapshotChanged, type CatalogueRow, type PhotographRow,
+} from "./catalogue-snapshot";
+import type { Photograph } from "./types";
 
-import type {
-  Photograph,
-  PhotographPaletteColour,
-  PhotographWithPalette,
-} from "./types";
-
-// Bypass cached old palettes after the approved whole-catalogue MMCQ backfill.
-const photographCacheVersion = "2026-11-05-mmcq-v1";
+const photographCacheVersion = "2026-12-27-revision-v5";
 
 const legacyPhotographColumns = `
   id,
@@ -28,124 +24,108 @@ const legacyPhotographColumns = `
 `;
 const photographColumns = `${legacyPhotographColumns}, description, caption_mode, custom_caption, text_revision`;
 
-function missingTextMigration(error: { code?: string } | null) {
-  return error?.code === "42703" || error?.code === "PGRST204";
+function missingTextMigration(error: unknown) {
+  return typeof error === "object" && error !== null && "code" in error
+    && (error.code === "42703" || error.code === "PGRST204");
 }
 
-type PhotographRow = {
-  id: string;
-  storage_path: string;
-  filename: string;
-  image_width: number;
-  image_height: number;
-  captured_at: string | null;
-  updated_at: string;
-  title: string | null;
-  alt_text: string | null;
-  description?: string | null;
-  caption_mode?: CaptionMode;
-  custom_caption?: string | null;
-  text_revision?: number;
-  sort_order: number | null;
-};
+function filenameYear(filename: string) {
+  const match = /^((?:18|19|20)\d{2})(?:(\d{2})(\d{2}))?(?:[-_ .]|$)/.exec(filename);
+  if (!match) return "";
+  const [, year, month, day] = match;
+  if (!month) return year;
 
-type PaletteColourRow = {
-  photograph_id: string;
-  rank: number;
-  hex: string;
-  lab_l: number;
-  lab_a: number;
-  lab_b: number;
-  weight?: number;
-};
+  const date = `${year}-${month}-${day}`;
+  const parsed = new Date(`${date}T00:00:00Z`);
+  return Number.isFinite(parsed.valueOf()) && parsed.toISOString().startsWith(date) ? year : "";
+}
 
-type OklabFeatureRow = {
-  photograph_id: string;
-  rank: number;
-  hex: string;
-  oklab_l: number;
-  oklab_a: number;
-  oklab_b: number;
-  weight?: number;
-};
-
-function photographFromRow(row: PhotographRow): Photograph {
+function galleryPhotograph(row: PhotographRow) {
   return {
     id: row.id,
     storagePath: row.storage_path,
     filename: row.filename,
     width: row.image_width,
     height: row.image_height,
-    capturedAt: row.captured_at,
-    updatedAt: row.updated_at,
     title: row.title,
     altText: row.alt_text,
+    year: row.captured_at?.slice(0, 4) ?? filenameYear(row.filename),
+  };
+}
+
+function photographFromRow(row: PhotographRow): Photograph {
+  return {
+    ...galleryPhotograph(row),
+    capturedAt: row.captured_at,
+    updatedAt: row.updated_at,
     description: row.description ?? null,
     captionMode: row.caption_mode ?? "description",
     customCaption: row.custom_caption ?? null,
     textRevision: row.text_revision ?? 0,
     textMetadataAvailable: row.text_revision !== undefined,
     sortOrder: row.sort_order,
-    year: row.captured_at?.slice(0, 4) ?? row.filename.slice(0, 4),
   };
 }
 
-function paletteColourFromRow(row: PaletteColourRow): PhotographPaletteColour {
-  return {
-    photographId: row.photograph_id,
-    rank: row.rank,
-    hex: row.hex,
-    lightness: row.lab_l,
-    axisA: row.lab_a,
-    axisB: row.lab_b,
-    featureSpace: "cielab",
-    weight: row.weight,
-  };
-}
-
-function oklabFeatureFromRow(row: OklabFeatureRow): PhotographPaletteColour {
-  return {
-    photographId: row.photograph_id,
-    rank: row.rank,
-    hex: row.hex,
-    lightness: row.oklab_l,
-    axisA: row.oklab_a,
-    axisB: row.oklab_b,
-    featureSpace: "oklab",
-    weight: row.weight,
-  };
-}
-
-export async function readPhotographs(): Promise<Photograph[]> {
-  const supabase = createPublicClient();
-  let { data, error }: { data: PhotographRow[] | null; error: PostgrestError | null } = await supabase
-    .from("photographs")
-    .select(photographColumns)
-    .order("sort_order", { ascending: true, nullsFirst: false })
-    .order("captured_at", { ascending: false, nullsFirst: false })
-    .order("filename", { ascending: false })
-    .order("id", { ascending: true });
-
-  // The additive migration may not be deployed yet. Only a missing-column
-  // response enables legacy reads; authorization/network failures still fail.
-  if (missingTextMigration(error)) {
-    ({ data, error } = await supabase.from("photographs").select(legacyPhotographColumns)
-      .order("sort_order", { ascending: true, nullsFirst: false })
-      .order("captured_at", { ascending: false, nullsFirst: false })
-      .order("filename", { ascending: false }).order("id", { ascending: true }));
+async function directSnapshot(read: () => PromiseLike<{ data: unknown; error: unknown }>) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const { data, error } = await read();
+    if (error) throw error;
+    if (!snapshotChanged(data)) return data;
   }
-
-  if (error) {
-    throw error;
-  }
-
-  return (data as PhotographRow[]).map(photographFromRow);
+  throw new Error("Catalogue storage changed during both snapshot attempts.");
 }
 
-export const getPhotographs = unstable_cache(readPhotographs, [photographCacheVersion, "photographs", "catalogue"], {
-  revalidate: 86400,
-  tags: [cacheTags.photographCatalogue, cacheTags.colourSimilarity],
-});
+async function readCatalogueRevision(): Promise<string> {
+  const { data, error } = await createPublicClient().rpc("photograph_catalogue_revision");
+  if (error) throw error;
+  if (typeof data !== "string" || !/^(0|[1-9]\d{0,18})$/.test(data)) {
+    throw new Error("Invalid catalogue revision.");
+  }
+  return data;
+}
+
+function catalogueReader<T>(includePalettes: boolean, project: (row: CatalogueRow) => T) {
+  const projection = includePalettes ? "catalogue-with-palettes" : "catalogue";
+  const args = { include_palettes: includePalettes };
+  const cached = unstable_cache(async (revision: string) => {
+    const { data, error } = await createPublicClient().rpc("photograph_catalogue_snapshot_at", {
+      ...args, expected_revision: revision,
+    });
+    if (error) throw error;
+    return snapshotChanged(data) ? null : decodeCatalogue(data, includePalettes).map(project);
+  }, [photographCacheVersion, "photographs", projection], {
+    revalidate: 86400,
+    tags: includePalettes ? [cacheTags.photographCatalogue, cacheTags.palettes] : [cacheTags.photographCatalogue],
+  });
+
+  return cache(async () => {
+    if (process.env.PHOTOGRAPH_CATALOGUE_CACHE !== "off") {
+      // Only a mismatch can retry. Never serve an earlier key on a failed read.
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const revision = await readCatalogueRevision();
+        const photographs = await cached(revision);
+        if (photographs) return { revision, photographs };
+      }
+    }
+    const data = await directSnapshot(() => createPublicClient().rpc("photograph_catalogue_snapshot", args));
+    return { revision: null, photographs: decodeCatalogue(data, includePalettes).map(project) };
+  });
+}
+
+const getPlainSnapshot = catalogueReader(false, photographFromRow);
+export const getGallerySnapshot = catalogueReader(true, row => ({
+  ...galleryPhotograph(row),
+  palette: row.palette,
+}));
+
+export async function getPhotographs() {
+  return (await getPlainSnapshot()).photographs;
+}
+
+export async function getPhotographsWithPalettes() {
+  return (await getGallerySnapshot()).photographs;
+}
 
 async function readPhotographByFilename(
   filename: string,
@@ -168,11 +148,7 @@ async function readPhotographByFilename(
   return data ? photographFromRow(data as PhotographRow) : null;
 }
 
-export const getPhotographByFilename = unstable_cache(
-  readPhotographByFilename,
-  [photographCacheVersion, "photographs", "by-filename"],
-  { revalidate: 86400, tags: [cacheTags.photographDetails] },
-);
+export const getPhotographByFilename = cache(readPhotographByFilename);
 
 async function readPhotographById(
   id: string,
@@ -195,107 +171,11 @@ async function readPhotographById(
   return data ? photographFromRow(data as PhotographRow) : null;
 }
 
-export const getPhotographById = unstable_cache(
-  readPhotographById,
-  [photographCacheVersion, "photographs", "by-id"],
-  { revalidate: 86400, tags: [cacheTags.photographDetails] },
-);
+export const getPhotographById = cache(readPhotographById);
 
-async function readPhotographPalette(
-  photographId: string,
-): Promise<PhotographPaletteColour[]> {
-  const supabase = createPublicClient();
-  const [oklabResult, paletteResult] = await Promise.all([
-    supabase
-      .from("photo_oklab_features")
-      .select("photograph_id, rank, hex, oklab_l, oklab_a, oklab_b, weight")
-      .eq("photograph_id", photographId)
-      .order("rank", { ascending: true }),
-    supabase
-      .from("photo_palette_colours")
-      .select("photograph_id, rank, hex, lab_l, lab_a, lab_b, weight")
-      .eq("photograph_id", photographId)
-      .order("rank", { ascending: true }),
-  ]);
-
-  if (oklabResult.error) throw oklabResult.error;
-  if (paletteResult.error) throw paletteResult.error;
-
-  const oklabFeatures = (oklabResult.data as OklabFeatureRow[]).map(oklabFeatureFromRow);
-  return oklabFeatures.length
-    ? oklabFeatures
-    : (paletteResult.data as PaletteColourRow[]).map(paletteColourFromRow);
-}
-
-export const getPhotographPalette = unstable_cache(
-  readPhotographPalette,
-  [photographCacheVersion, "photographs", "palette"],
-  { revalidate: 86400, tags: [cacheTags.palettes, cacheTags.colourSimilarity] },
-);
-
-export async function getPhotographsWithPalettes(): Promise<
-  PhotographWithPalette[]
-> {
-  const [photographs, paletteRows, oklabRows] = await Promise.all([
-    getPhotographs(),
-    getAllPaletteColours(),
-    getAllOklabFeatures(),
-  ]);
-  const palettes = new Map<string, PhotographPaletteColour[]>();
-  const oklabFeatures = new Map<string, PhotographPaletteColour[]>();
-
-  for (const colour of paletteRows) {
-    const palette = palettes.get(colour.photographId) ?? [];
-    palette.push(colour);
-    palettes.set(colour.photographId, palette);
-  }
-
-  for (const feature of oklabRows) {
-    const features = oklabFeatures.get(feature.photographId) ?? [];
-    features.push(feature);
-    oklabFeatures.set(feature.photographId, features);
-  }
-
-  return photographs.map((photograph) => ({
-    ...photograph,
-    palette: oklabFeatures.get(photograph.id) ?? palettes.get(photograph.id) ?? [],
+export const getPhotographPalette = cache(async (photographId: string) => {
+  const data = await directSnapshot(() => createPublicClient().rpc("photograph_palette_snapshot", {
+    p_photograph_id: photographId,
   }));
-}
-
-async function readAllPaletteColours(): Promise<PhotographPaletteColour[]> {
-  const supabase = createPublicClient();
-  const { data, error } = await supabase
-    .from("photo_palette_colours")
-    .select("photograph_id, rank, hex, lab_l, lab_a, lab_b, weight")
-    .order("photograph_id", { ascending: true })
-    .order("rank", { ascending: true });
-
-  if (error) throw error;
-
-  return (data as PaletteColourRow[]).map(paletteColourFromRow);
-}
-
-const getAllPaletteColours = unstable_cache(
-  readAllPaletteColours,
-  [photographCacheVersion, "photographs", "all-palette-colours"],
-  { revalidate: 86400, tags: [cacheTags.palettes, cacheTags.colourSimilarity] },
-);
-
-async function readAllOklabFeatures(): Promise<PhotographPaletteColour[]> {
-  const supabase = createPublicClient();
-  const { data, error } = await supabase
-    .from("photo_oklab_features")
-    .select("photograph_id, rank, hex, oklab_l, oklab_a, oklab_b, weight")
-    .order("photograph_id", { ascending: true })
-    .order("rank", { ascending: true });
-
-  if (error) throw error;
-
-  return (data as OklabFeatureRow[]).map(oklabFeatureFromRow);
-}
-
-const getAllOklabFeatures = unstable_cache(
-  readAllOklabFeatures,
-  [photographCacheVersion, "photographs", "all-oklab-features"],
-  { revalidate: 86400, tags: [cacheTags.palettes, cacheTags.colourSimilarity] },
-);
+  return decodePalette(data, photographId.toLowerCase());
+});

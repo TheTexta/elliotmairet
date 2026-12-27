@@ -9,8 +9,8 @@ edit site content and review text suggestions through `/admin`.
 
 - Node.js **22+** and npm; use the committed lockfile.
 - A reachable Supabase Postgres/Auth backend with the schema in
-  [`supabase/migrations`](supabase/migrations). Development and production builds
-  read the configured catalogue; this repository does not provision a backend.
+  [`supabase/migrations`](supabase/migrations). Catalogue requests read the
+  configured backend. This repository does not provision one.
 - Working image delivery. Admin object operations additionally require separate
   private-staging/published R2 buckets and server-only credentials.
 
@@ -45,37 +45,62 @@ npm run dev
 ```
 
 Open <http://localhost:3000>; existing allowlisted admins use `/admin/login`.
-For production mode, run `npm run build` then `npm run start`. The build contacts
-Supabase to prerender routes and can fail if the database/schema is unavailable.
+For production mode, run `npm run build` then `npm run start`. Verify the
+catalogue at request time. A successful build cannot confirm database access.
 
 ## Architecture
 
-- Next.js 16.4.6 App Router, React, TypeScript, Tailwind CSS v4 and Motion; Sharp image
+- Next.js 16.4.6 App Router, React, TypeScript and Tailwind CSS v4; Sharp image
   analysis stays server-side. Public/admin route groups separate their layouts.
 - Supabase owns metadata and per-user admin authorization. A catalogue row means
   public availability; filename-based URLs and storage paths remain stable.
+  The archive, sitemap and CMS read an ordered catalogue in one SQL statement.
+  Apply the [snapshot](supabase/migrations/20261226000000_photograph_catalogue_snapshot.sql),
+  [revision](supabase/migrations/20261226000001_photograph_catalogue_revision.sql), and
+  [storage guard and detail palette](supabase/migrations/20261227182550_guard_photograph_snapshots.sql)
+  migrations in order before enabling the new reader on an authorized target.
+  Run `npm run check:catalogue` against the approved primary gateway before rollout.
+  This read-only check uses the public role and requires explicit environment variables.
+  Admin components share verification within one server render. Actions and
+  route handlers still verify access independently.
 - R2 uploads reserve private staging, validate/copy, then commit publication;
   recoverable, provider-aware cleanup handles partial failures.
-- Public pages use daily revalidation plus admin-triggered cache invalidation.
-  The [sitemap](docs/public-gallery.md#text-and-metadata) has explicit path
-  invalidation and an hourly fallback. `npm run test:sitemap` checks warm
-  production caching against an isolated local catalogue.
+- Public pages, sitemap XML and palette JSON render on request. A fresh
+  database revision selects cached catalogue data and masonry plans.
+  `PHOTOGRAPH_CATALOGUE_CACHE=off` uses the uncached atomic snapshot.
+  See [rollout and rollback](docs/public-gallery.md#catalogue-cache).
+  `npm run test:sitemap` checks races and caching in a local production fixture.
   One server-rendered image tree serves both colour-masonry breakpoint plans.
   Only leading thumbnails from the two breakpoint plans load eagerly; the rest
-  wait until within 300px of the viewport using one shared observer. Gallery
+  wait until within 300px of the viewport. The head script checks fresh archive
+  visits without a fragment after parsing. Reloads, history traversal and
+  fragment links use the shared observer so the browser can restore scroll. Gallery
   thumbnails use 256–5120px responsive candidates, a 640px plain `src` and
   the same single fallback for deferred images without JavaScript.
   Colour-masonry repairs retain 6% gutters and existing colour rules, sampling
   up to 85 anchors per sweep with five nearby swaps within the existing work budget.
-  Opening a photo starts the exit fade and responsive image request together;
-  the detail view fades in once its image has decoded. The fixed name link
-  stays visible throughout.
+  With reduced motion, routing starts immediately. If the route is still
+  pending after 40ms, the gallery preloads the latest selection. With regular
+  motion, the detail view fades in after the exit and image decode. The fixed
+  name link stays visible throughout.
 - Photograph pages are image-only. Their search and social titles use the CMS
   photograph title followed by ` | Elliot Mairet`, with a readable filename
   fallback. The homepage title is separately editable; the footer biography
-  supplies its description. See [metadata and editing](docs/public-gallery.md#text-and-metadata).
+  supplies its description. The biography and title share one read per server
+  render. If the saved content is unavailable, the public site
+  uses the default biography. An initial read failure keeps the editor closed. If a refresh
+  fails, the open editor keeps both draft fields and their saved baseline.
+  On recovery, an idle editor with no unsaved changes adopts the latest content.
+  See [metadata and editing](docs/public-gallery.md#text-and-metadata).
   Similar-colour results appear in batches of 36 when `IntersectionObserver` is
-  available; otherwise all matches are shown.
+  available; otherwise all matches are shown. One result grid follows the
+  viewport and reserves each known image ratio during resizing. Swatches
+  appear once interactive. Every selection revalidates the palette catalogue.
+  After validation and matching, the browser can start loading new first-row
+  thumbnails near the viewport while the previous results fade out.
+  Reduced motion skips the exit and reveal animations. Back and Forward
+  refresh the restored page and its colour matches, including earlier entries
+  for the same URL and query changes. Fragment changes alone keep the current page.
 - Admin uses the vendored shared CMS workspace, local Red Hat fonts,
   ruled section headings, square-edged monochrome controls and System / Light /
   Dark appearance under **Account**, alongside View site and Sign out. The active
@@ -98,6 +123,12 @@ Supabase to prerender routes and can fail if the database/schema is unavailable.
   stays visible alongside any unrelated review-task error. Media filters use bound shared fields,
   and simple text-review choices use shared checkboxes without changing alt-text
   ownership or batch approval invalidation.
+- Active saves, removals, uploads and batch writes block in-app navigation.
+  **Check progress** allows confirmed navigation while another read is pending.
+  Replacing or clearing a selected upload clears its optional text. Draft review
+  keeps edits when status is unavailable and disables writes until it recovers.
+  Recovering an approval clears the previous selection and remembers the recovered
+  token in the current browser tab.
 - The shared CMS contact sheet preserves uncropped previews, capture-date order and stable lazy
   slots. Explicit selection can include every search match and export a
   spreadsheet-safe metadata preparation CSV; this does not import or save changes.
@@ -144,7 +175,7 @@ npm run check         # Feature checks + lint + Next route types + TypeScript
 npm run lint:fix      # Apply ESLint autofixes
 npm test             # Discover and run offline Node tests (also npm run test:unit)
 npm run test:coverage # Run the same Node tests with a local coverage report
-npm run test:e2e      # Finite offline colour, CMS and gallery browser fixtures
+npm run test:e2e      # Offline colour, CMS, gallery, history and sitemap fixtures
 npm run verify        # check + test + test:e2e; same gates as CI
 ```
 
@@ -159,8 +190,8 @@ that the `Checked out recovery revision` log matches the missed commit. GitHub
 associates the dispatch with `main`; use the checkout log to identify the
 revision that actually ran the offline checks.
 
-Browser fixtures require installed Playwright Chromium (`npx --no-install
-playwright install chromium`, once). They use synthetic data, block unexpected
+Install both Playwright browsers once with `npx --no-install playwright install chromium webkit`.
+The fixtures use synthetic data, block unexpected
 requests and do not load environment files. The gallery fixture compares all
 273 reserved slots with the former eager policy and enforces fewer than 40
 initial thumbnail requests at 390×844, including a no-JavaScript fallback check.
@@ -170,8 +201,7 @@ captures and measured idle/pending rectangles at 320, 390, 768 and 1440px.
 See the [development guide](docs/development.md#checks-and-rollout-boundary)
 for individual suites and isolated database tests.
 
-**No offline production build is currently available:** `build` prerenders from
-Supabase and downloads the public Google font. It is deliberately excluded from
+The standard `build` downloads the public Google font. It is excluded from
 `verify` and CI; never run a production-reading build as an offline check.
 Operational scripts, live acceptance and deployments require separate approval.
 

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { Asset, createMediaClient } from "@/lib/dextery-media/dextery-media";
 import { Action, Field } from "@/lib/shared-cms/react";
 import { useAdminUploadNavigation } from "../admin-workspace";
+import { useUnsavedChanges } from "../photos/unsaved-changes";
 
 type UploadTarget = Pick<Asset, "id" | "filename">;
 
@@ -27,15 +28,7 @@ export function SharedMediaUpload({ client, resume, onBusyChange, onUpdate }: {
     if (resume) fileInput.current?.focus();
   }, [resume]);
 
-  useEffect(() => {
-    if (!uploading) return;
-    function warn(event: BeforeUnloadEvent) {
-      event.preventDefault();
-      event.returnValue = "";
-    }
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [uploading]);
+  useUnsavedChanges(uploading, uploading);
 
   useEffect(() => () => {
     if (!controller.current) return;

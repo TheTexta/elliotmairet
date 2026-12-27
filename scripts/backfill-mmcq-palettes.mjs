@@ -6,7 +6,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { COLUMNS, TABLES, snapshotSql, transitionSql } from "./mmcq-backfill-sql.mjs";
-import { rgbToLab } from "../lib/palette/k-means.js";
+import { rgbToLab } from "../lib/palette/rgb.js";
 import { rgbToOklab } from "../lib/palette/oklab-k-medoids.js";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));

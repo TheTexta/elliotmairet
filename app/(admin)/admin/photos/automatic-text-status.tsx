@@ -36,8 +36,9 @@ export default function AutomaticTextStatus({ initialStatus, loadError = false }
   const [status, setStatus] = useState(initialStatus);
   const [error, setError] = useState(loadError ? "Text status could not be loaded. Use Check progress to try again; uploads and photo editing are still available." : "");
   const [message, setMessage] = useState("");
-  const [pending, startTransition] = useTransition();
-  const [checkingProgress, setCheckingProgress] = useState(false);
+  const [checkingProgress, startProgressCheck] = useTransition();
+  const [writing, startWrite] = useTransition();
+  const pending = checkingProgress || writing;
   const acting = useRef(false);
   const [received, setReceived] = useState(initialStatus);
   if (received !== initialStatus && !pending) { setReceived(initialStatus); setStatus(initialStatus); }
@@ -46,7 +47,7 @@ export default function AutomaticTextStatus({ initialStatus, loadError = false }
   const uncertain = Math.max(status?.uncertainCount ?? 0, counts.uncertain ?? 0);
   const active = status?.enabled && status.serverConfigured;
   const attention = (counts.failed ?? 0) + (counts.budget_paused ?? 0) + uncertain;
-  useUnsavedChanges(pending);
+  useUnsavedChanges(pending, writing);
 
   async function load() {
     const result = await getAutomaticTextStatusAction();
@@ -54,21 +55,20 @@ export default function AutomaticTextStatus({ initialStatus, loadError = false }
     setStatus(result.status);
   }
 
-  function task(work: () => Promise<void>, checking = false) {
+  function task(startTransition: typeof startWrite, work: () => Promise<void>) {
     if (pending || acting.current) return;
     acting.current = true;
-    setCheckingProgress(checking);
     setError(""); setMessage("");
     startTransition(async () => {
       try { await work(); }
       catch { setError("The operation could not be confirmed. Use Check progress before retrying; uploads are unaffected."); }
-      finally { acting.current = false; setCheckingProgress(false); }
+      finally { acting.current = false; }
     });
   }
 
   async function retry(job: AutomaticTextSummary["jobs"][number]) {
     if (!await confirm({ title: "Retry paid generation?", description: `Retry generation for ${job.filename}? This may send ${job.kind === "description_alt" ? "the saved title and description" : "an image preview"} for a paid AI request, within the shared $5 monthly automatic-text budget.`, confirmLabel: "Retry generation" })) return;
-    task(async () => {
+    task(startWrite, async () => {
       const result = await retryAutomaticTextAction(job.id);
       if (result.error) { setError(result.error); return; }
       setMessage(result.message ?? "Generation retry queued. Use Check progress to see the result.");
@@ -79,33 +79,41 @@ export default function AutomaticTextStatus({ initialStatus, loadError = false }
 
   async function toggleAlt() {
     if (!status || status.descriptionAltRevision === undefined) return;
+    const revision = status.descriptionAltRevision;
     if (hasUnsavedAdminChanges()) { setError("Save or discard unfinished edits and uploads before changing automatic alt text."); return; }
     const enabled = !status.descriptionAltEnabled;
     if (!await confirm({ title: enabled ? "Generate alt text from descriptions?" : "Turn off automatic alt text?",
       description: enabled ? "For the whole archive, saving a title or description will send those saved fields to AI and replace the photo’s alt text, including previous manual alt text. Alt text becomes read-only. Requests share the $5 monthly budget. Turning this on does not regenerate existing photos."
         : "Future edits will no longer generate alt text. Existing alt text is kept and becomes editable. In-flight results will not replace it.",
       confirmLabel: enabled ? "Enable automatic alt text" : "Turn off" })) return;
-    task(async () => {
-      const result = await setDescriptionAltAction(enabled, status.descriptionAltRevision!);
+    task(startWrite, async () => {
+      const result = await setDescriptionAltAction(enabled, revision);
       if (result.error) { setError(result.error); return; }
       setMessage(result.message ?? "Setting saved.");
       await load();
     });
   }
 
+  function statusMessage() {
+    if (!status) return "Status unavailable. You can still upload and edit photographs.";
+    if (!active) return "Currently off. Uploads still work without generated text.";
+    if (waiting) return `${waiting} text ${waiting === 1 ? "update is" : "updates are"} waiting. Your titles and descriptions stay protected.`;
+    return status.descriptionAltEnabled
+      ? "Edit titles and descriptions; alt text is generated for you."
+      : "New uploads get text automatically. Your wording stays protected.";
+  }
+
   return <section aria-labelledby={titleId} aria-busy={pending} className="min-w-0 border-y border-border py-3 normal-case">
     <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
       <div className="min-w-0 flex-1 basis-48">
         <h2 id={titleId} className="text-sm font-medium">Automatic text</h2>
-        <p className="mt-1 text-xs leading-5">{!status ? "Status unavailable. You can still upload and edit photographs." : !active ? "Currently off. Uploads still work without generated text."
-          : waiting ? `${waiting} text ${waiting === 1 ? "update is" : "updates are"} waiting. Your titles and descriptions stay protected.`
-          : status.descriptionAltEnabled ? "Edit titles and descriptions; alt text is generated for you." : "New uploads get text automatically. Your wording stays protected."}</p>
+        <p className="mt-1 text-xs leading-5">{statusMessage()}</p>
       </div>
-      <Action type="button" tone="secondary" disabled={pending} loading={checkingProgress} loadingLabel="Working…" onClick={() => task(async () => {
+      <Action type="button" tone="secondary" disabled={pending} loading={checkingProgress} loadingLabel="Working…" onClick={() => task(startProgressCheck, async () => {
         const result = await refreshAutomaticTextStatusAction();
         if (result.error || !result.status) { setError(result.error ?? "No status was returned. Use Check progress to try again."); return; }
         setStatus(result.status); setMessage("Status updated. Unsaved photo edits have been kept.");
-      }, true)}>Check progress</Action>
+      })}>Check progress</Action>
     </div>
     {attention || (counts.review ?? 0) > 0 ? <div className="mt-2 flex min-w-0 flex-wrap items-center gap-x-4">
       {attention ? <Button type="button" variant="link" className="px-0" aria-controls={`${titleId}-history`} onClick={() => {

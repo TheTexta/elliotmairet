@@ -3,7 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import sharp from "sharp";
 
 import { parseR2Configuration } from "../lib/r2/config.ts";
-import { rgbToHex } from "../lib/palette/k-means.js";
+import { rgbToHex } from "../lib/palette/rgb.js";
 import {
   extractOklabKMedoids,
   OKLAB_K_MEDOIDS_ALGORITHM,

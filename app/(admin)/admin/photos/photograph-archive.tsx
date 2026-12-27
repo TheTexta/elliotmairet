@@ -3,7 +3,7 @@
 import { Plus } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Action, GalleryFilters, ImageGallery, Notice } from "@/lib/shared-cms/react";
 import { matchesPhotograph, type ArchiveFilter } from "./archive-filter";
@@ -12,6 +12,8 @@ import { PhotographPlaceholder, PhotographThumbnail } from "./photograph-thumbna
 import { rememberGalleryPosition, restoreGalleryPosition } from "./gallery-position";
 import { metadataSheet } from "./metadata-sheet";
 
+const Thumbnail = memo(PhotographThumbnail);
+
 export function PhotographArchive({ photographs, automaticAlt = false, notices = [] }: {
   photographs: PhotographPreview[]; automaticAlt?: boolean | null; notices?: string[];
 }) {
@@ -19,7 +21,9 @@ export function PhotographArchive({ photographs, automaticAlt = false, notices =
   const state = archiveState(params);
   const automatic = automaticAlt !== false;
   const filter = automatic && state.filter === "hidden" ? "all" : state.filter;
-  const filtered = photographs.filter(photo => matchesPhotograph(photo, state.query, filter, automatic)).sort(comparePhotographDates);
+  const filtered = useMemo(() => photographs
+    .filter(photo => matchesPhotograph(photo, state.query, filter, automatic))
+    .sort(comparePhotographDates), [photographs, state.query, filter, automatic]);
   const current = { ...state, filter };
   const href = archiveHref(current);
   const [display, setDisplay] = useState({ href, count: ARCHIVE_BATCH_SIZE });
@@ -60,7 +64,13 @@ export function PhotographArchive({ photographs, automaticAlt = false, notices =
     }, { rootMargin: "1000px 0px" });
     gallery.querySelectorAll("[data-photograph-index]").forEach(target => observer.observe(target));
     return () => observer.disconnect();
-  }, [hasMore, count, revealThrough, filtered.length]);
+  }, [hasMore, count, revealThrough, filtered]);
+
+  const toggleSelection = useCallback((id: string) => {
+    setSelection(previous => ({ ...previous, ids: previous.ids.includes(id)
+      ? previous.ids.filter(value => value !== id) : [...previous.ids, id] }));
+  }, []);
+  const revealNext = useCallback(() => revealThrough(count + ARCHIVE_BATCH_SIZE), [count, revealThrough]);
 
   function change(next: ArchiveState) {
     window.history.replaceState(null, "", archiveHref(next));
@@ -123,10 +133,10 @@ export function PhotographArchive({ photographs, automaticAlt = false, notices =
       {visible.length ? <ImageGallery gridRef={galleryRef} label="Photograph thumbnails">
         {/* Reserve every ratio slot so revealing previews cannot reflow rows or grow the page. */}
         {filtered.map((photo, index) => index < visible.length
-          ? <PhotographThumbnail key={photo.id} photograph={photo} returnHref={href} renderedCount={visible.length}
+          ? <Thumbnail key={photo.id} photograph={photo} returnHref={href} renderedCount={visible.length}
             selected={selectedIds.has(photo.id)}
-            onSelect={selection.active ? () => setSelection(previous => ({ ...previous, ids: previous.ids.includes(photo.id) ? previous.ids.filter(id => id !== photo.id) : [...previous.ids, photo.id] })) : undefined}
-            onFocus={() => { if (hasMore && index >= visible.length - 8) revealThrough(count + ARCHIVE_BATCH_SIZE); }} />
+            onSelect={selection.active ? toggleSelection : undefined}
+            onFocus={hasMore && index >= visible.length - 8 ? revealNext : undefined} />
           : <PhotographPlaceholder key={photo.id} photograph={photo} index={index} />)}
       </ImageGallery> : <div className="space-y-4 border-y border-border py-8 text-sm">
         <p>{photographs.length ? "No photographs match this search." : "No photographs yet. Upload your first photograph."}</p>

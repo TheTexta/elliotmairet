@@ -329,9 +329,8 @@ Unknown-charge jobs have no retry; valid drafts with uncertainty notes are held
 in the existing private review panel rather than published automatically.
 
 **Refresh status** also expires public photograph text caches without generating
-again. Use it if completion committed just before the worker lost its database
-response or stopped before cache invalidation. Otherwise daily public cache
-revalidation recovers that bounded stale-cache window automatically.
+again. Applied text advances the catalogue revision in the same transaction.
+New requests see the edit even if the worker stops before cache invalidation.
 
 ## Catalogue rollout and unresolved request
 
@@ -549,9 +548,8 @@ database triggers also track older deployed clients during the rollout interval.
 Production rollout still requires explicit permission: back up existing text,
 apply the migration, deploy the application, verify authenticated editing and
 public fallbacks, then import/preview/apply the selected run. Apply the migration
-before deployment. If this code was run against the old schema first, invalidate
-its photograph cache tags during the approved rollout or wait for daily
-revalidation; a browser refresh alone does not clear server-side legacy reads.
+before deployment. Verify the [catalogue migrations](public-gallery.md#catalogue-cache)
+and public reads before switching traffic.
 Live saves/application/rollback invalidate the existing photograph
 caches; direct SQL imports bypassing that application path are not supported.
 

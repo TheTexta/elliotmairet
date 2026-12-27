@@ -34,7 +34,7 @@ function load(path, mocks, env = {}) {
 
 const { imageMetadata } = load("../../../../lib/photographs/analyse-image.ts", {
   "exif-reader": readExif, sharp,
-  "../palette/k-means.js": {},
+  "../palette/rgb.js": {},
   "../palette/mmcq-vibrant.js": { MMCQ_SAMPLE_LONGEST_SIDE: 256 },
   "../palette/analyse-buffer.ts": { extractImagePalette() { assert.fail("Metadata-only fixture must not analyse palettes"); } },
   "./config.ts": config,
@@ -91,6 +91,7 @@ function harness({ user = { id: "synthetic-admin" }, admin = true, previews, pre
     },
   };
   const auth = load("../../../../lib/supabase/admin.ts", {
+    react: { cache },
     "@/lib/shared-cms/access": access,
     "./server": { createClient: async () => supabase },
     "next/navigation": { redirect() { assert.fail("Route must return HTTP denial"); } },
@@ -101,11 +102,12 @@ function harness({ user = { id: "synthetic-admin" }, admin = true, previews, pre
       if (failures.scheduling) throw new Error("Synthetic after failure");
       scheduled.push(callback);
     } },
-    "@/lib/cache-invalidation": { invalidatePhotographsAndPalettes: () => events.push("invalidate") },
+    "@/lib/cache-invalidation": { invalidatePhotographsAndPalettes() {
+      events.push("invalidate");
+      if (failures.expiry) throw Error("Cache unavailable");
+    } },
     "@/lib/photographs/analyse-image": {
       imageMetadata,
-      // Palette algorithm correctness is covered separately; this fixture keeps
-      // the route's publication payload deterministic without external services.
       analyseImage: async () => analysis,
     },
     "@/lib/photographs/automatic-text": { processAutomaticPhotographText() { assert.fail("No AI work in offline route tests"); } },
@@ -310,6 +312,15 @@ test("copy success then DB failure preserves both reserved objects; identical re
   assert.deepEqual(h.published.get(body.storagePath).bytes, jpeg);
 });
 
+test("failed cache expiry cannot turn a committed upload into a failure or skip text scheduling", async () => {
+  const h = harness(), body = await h.prepare();
+  h.failures.expiry = true;
+  assert.equal((await h.post(body)).status, 200);
+  assert.ok(h.events.includes("invalidate"));
+  assert.equal(h.catalogue.size, 1);
+  assert.equal(h.scheduled.length, 1);
+});
+
 test("accepted replay after lost response does not download, copy, or insert again", async () => {
   const h = harness(), body = await h.prepare();
   assert.equal((await h.post(body)).status, 200);
@@ -401,3 +412,4 @@ for (const mismatch of ["filename", "stored path", "staging identity"]) {
     assert.deepEqual(h.events, mismatch === "staging identity" ? ["is_admin"] : ["is_admin", "catalogue-read"]);
   });
 }
+import { cache } from "react";

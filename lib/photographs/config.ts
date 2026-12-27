@@ -10,10 +10,8 @@ export const PHOTOGRAPH_UPLOAD_FORMATS = {
   "image/webp": { extension: "webp", sharpFormat: "webp" },
 } as const;
 
-export type PhotographUploadMimeType = keyof typeof PHOTOGRAPH_UPLOAD_FORMATS;
-
 export function uploadSizeError(size: unknown) {
-  if (!Number.isSafeInteger(size) || (size as number) < 0) {
+  if (typeof size !== "number" || !Number.isSafeInteger(size) || size < 0) {
     return "The image size is invalid.";
   }
 
@@ -21,7 +19,7 @@ export function uploadSizeError(size: unknown) {
     return "Choose a non-empty image to upload.";
   }
 
-  if ((size as number) > MAXIMUM_UPLOAD_BYTES) {
+  if (size > MAXIMUM_UPLOAD_BYTES) {
     return OVERSIZED_UPLOAD_ERROR;
   }
 

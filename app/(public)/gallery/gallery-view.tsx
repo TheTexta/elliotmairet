@@ -1,4 +1,6 @@
-import { getPhotographsWithPalettes } from "@/lib/photographs/queries";
+import { unstable_cache } from "next/cache";
+
+import { getGallerySnapshot } from "@/lib/photographs/queries";
 import { planColourMasonryLayouts } from "@/lib/photographs/plan-colour-masonry";
 import { photographUrl } from "@/lib/photographs/storage";
 import { getSiteContent } from "@/lib/site-content/queries";
@@ -8,17 +10,25 @@ import { ContentFrame } from "./content-frame";
 import { ColourPhotoGallery } from "./colour-photo-gallery";
 import { ScrollToTop } from "./scroll-to-top";
 
-export async function GalleryView() {
-  const [photographs, siteContent] = await Promise.all([
-    getPhotographsWithPalettes(),
-    getSiteContent(),
-  ]);
+function planColumns(photographs: Awaited<ReturnType<typeof getGallerySnapshot>>["photographs"]) {
   const indexes = new Map(photographs.map((photograph, index) => [photograph.id, index]));
   const layouts = planColourMasonryLayouts(photographs);
-  const columnPlans = {
+  return {
     mobile: layouts.mobile.map((column) => column.map(({ id }) => indexes.get(id)!)),
     desktop: layouts.desktop.map((column) => column.map(({ id }) => indexes.get(id)!)),
   };
+}
+
+export async function GalleryView() {
+  const [{ photographs, revision }, siteContent] = await Promise.all([
+    getGallerySnapshot(),
+    getSiteContent(),
+  ]);
+  const columnPlans = revision === null
+    ? planColumns(photographs)
+    : await unstable_cache(async () => planColumns(photographs), ["gallery-columns-v1", revision], {
+        revalidate: 86400,
+      })();
 
   return (
     <>

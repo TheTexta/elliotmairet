@@ -19,13 +19,12 @@ function heroSettled(event: SyntheticEvent<HTMLImageElement>) {
   void revealPhotoPage(event.currentTarget);
 }
 
-export function FadingImage({ hero, thumbnail, ...props }: ImageProps & { hero?: boolean; thumbnail?: boolean }) {
+function responsiveImage(props: ImageProps, thumbnail?: boolean) {
   // Keep the generated srcset out of the serialized component payload.
   const { props: imageProps } = getImageProps({
     ...props,
     loader: photographImageLoader,
   });
-  const deferred = !hero && props.loading === "lazy";
   // Next also emits icon sizes. Keep the full high-DPR range for wide galleries.
   const srcSet = thumbnail
     ? imageProps.srcSet?.split(", ").filter(candidate => !/ (64|96|128)w$/.test(candidate)).join(", ")
@@ -35,6 +34,24 @@ export function FadingImage({ hero, thumbnail, ...props }: ImageProps & { hero?:
   const src = thumbnail && typeof props.src === "string"
     ? photographImageLoader({ src: props.src, width: 640, quality: 74 })
     : imageProps.src;
+  return { imageProps, src, srcSet };
+}
+
+export function preloadThumbnail(props: Omit<ImageProps, "alt">, signal: AbortSignal) {
+  const { imageProps, src, srcSet } = responsiveImage({ ...props, alt: "" }, true);
+  const image = new Image();
+  if (imageProps.sizes) image.sizes = imageProps.sizes;
+  if (srcSet) image.srcset = srcSet;
+  image.src = src;
+  signal.addEventListener("abort", () => {
+    image.removeAttribute("src");
+    image.removeAttribute("srcset");
+  }, { once: true });
+}
+
+export function FadingImage({ hero, thumbnail, ...props }: ImageProps & { hero?: boolean; thumbnail?: boolean }) {
+  const { imageProps, src, srcSet } = responsiveImage(props, thumbnail);
+  const deferred = !hero && props.loading === "lazy";
 
   return (
     <>
@@ -44,6 +61,7 @@ export function FadingImage({ hero, thumbnail, ...props }: ImageProps & { hero?:
         {...imageProps}
         src={deferred ? undefined : src}
         srcSet={deferred ? undefined : srcSet}
+        suppressHydrationWarning={deferred && thumbnail}
         data-deferred-photograph={deferred ? "" : undefined}
         data-thumbnail-src={deferred ? src : undefined}
         data-thumbnail-srcset={deferred ? srcSet : undefined}

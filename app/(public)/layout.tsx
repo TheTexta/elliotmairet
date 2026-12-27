@@ -3,7 +3,8 @@ import type { CSSProperties } from "react";
 
 import { masonryGap } from "@/lib/photographs/masonry-geometry";
 import { photographImageOrigin } from "@/lib/photographs/storage";
-import { getFooterText } from "@/lib/site-content/queries";
+import { getSiteContent } from "@/lib/site-content/queries";
+import { GalleryHistoryRefresh } from "./gallery/gallery-history-refresh";
 import { IndexNavigation } from "./gallery/index-navigation";
 import { ImagePreconnect } from "./image-preconnect";
 import { PreviewNavigationBridge } from "./preview-navigation-bridge";
@@ -16,7 +17,7 @@ export const metadata: Metadata = {
 };
 
 export default async function PublicLayout({ children }: LayoutProps<"/">) {
-  const footerText = await getFooterText();
+  const { footerText } = await getSiteContent();
 
   return (
     <div
@@ -25,6 +26,7 @@ export default async function PublicLayout({ children }: LayoutProps<"/">) {
     >
       <ImagePreconnect origin={photographImageOrigin()} />
       <PreviewNavigationBridge />
+      <GalleryHistoryRefresh />
       <IndexNavigation />
       <div data-gallery-page="">
         {children}

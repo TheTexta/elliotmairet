@@ -1,5 +1,7 @@
 import {
   closestPaletteMatch,
+  isPaletteHex,
+  maxPaletteColours,
   palettesShareColourMode,
   type PaletteColour,
 } from "./colour.ts";
@@ -37,8 +39,8 @@ export function findColourMatches(
 
   if (
     selectedHexes.length < 1 ||
-    selectedHexes.length > 5 ||
-    selectedHexes.some((hex) => !/^#[0-9a-f]{6}$/.test(hex))
+    selectedHexes.length > maxPaletteColours ||
+    !selectedHexes.every(isPaletteHex)
   ) {
     return null;
   }

@@ -1,7 +1,7 @@
 "use client";
 
 import { Save } from "lucide-react";
-import { useActionState, useRef, useState } from "react";
+import { useActionState, useRef, useState, useTransition } from "react";
 import { unstable_rethrow } from "next/navigation";
 import type { PhotographWithPalette } from "@/lib/photographs/types";
 import { photographCaption, type CaptionMode } from "@/lib/photographs/text";
@@ -24,6 +24,7 @@ export function PhotographEditForm({ photograph, automaticAlt = false, returnHre
   const dirty = photoEditorDirty(editor);
   const altReadOnly = automaticAlt !== false;
   const saving = useRef(false);
+  const [removing, startRemoval] = useTransition();
   const [state, action, pending] = useActionState(async (previous: { error?: string; message?: string; revision?: number }, form: FormData) => {
     try {
       const submitted = { ...editor.values };
@@ -44,16 +45,31 @@ export function PhotographEditForm({ photograph, automaticAlt = false, returnHre
   if (refreshed !== editor) setEditor(refreshed);
   const values = editor.values;
   const stale = available && photograph.textRevision > editor.revision;
-  useUnsavedChanges(dirty || pending, pending);
+  const busy = pending || removing;
+  useUnsavedChanges(dirty || busy, busy);
 
   function change<K extends keyof typeof values>(key: K, value: (typeof values)[K]) {
     const field = key === "altText" ? "alt_text" : key;
-    setEditor(current => ({ ...current, values: { ...current.values, [key]: value },
-      manualFields: field === "title" || field === "description" || field === "alt_text"
-        ? current.manualFields.includes(field) ? current.manualFields : [...current.manualFields, field] : current.manualFields }));
+    setEditor(current => {
+      const { manualFields } = current;
+      const track = field === "title" || field === "description" || field === "alt_text";
+      return {
+        ...current,
+        values: { ...current.values, [key]: value },
+        manualFields: track && !manualFields.includes(field) ? [...manualFields, field] : manualFields,
+      };
+    });
   }
-  const source = (field: "title" | "description" | "alt_text") =>
-    editor.sources[field] === "manual" ? "Your text · protected" : editor.sources[field] === "ai" ? "Generated · editable" : "Not added";
+  const sources = available && photograph.textRevision === editor.revision
+    ? photograph.textSources : editor.sources;
+  function source(field: "title" | "description" | "alt_text") {
+    switch (sources?.[field]) {
+      case "manual": return "Your text · protected";
+      case "ai": return "Generated · editable";
+      case "unset": return "Not added";
+      default: return "Text source unavailable";
+    }
+  }
 
   async function discard() {
     if (dirty && !await confirm({ title: "Discard photo edits?", description: `Discard your unsaved changes to “${photograph.filename}” and load its latest saved text?`, confirmLabel: "Discard changes", destructive: true })) return;
@@ -61,20 +77,20 @@ export function PhotographEditForm({ photograph, automaticAlt = false, returnHre
   }
 
   return <section aria-label={`Edit photo ${photograph.filename}`} className="min-w-0">
-    {Object.values(editor.sources).includes("ai") ? <div className="mb-5"><Notice>Check generated text against the photograph, including names and places. Your edits are protected from bulk generation.</Notice></div> : null}
+    {sources && Object.values(sources).includes("ai") ? <div className="mb-5"><Notice>Check generated text against the photograph, including names and places. Your edits are protected from bulk generation.</Notice></div> : null}
     <form action={action} aria-label={`Edit text for ${photograph.filename}`} aria-busy={pending} className="grid min-w-0 gap-5 sm:grid-cols-2"
       onSubmit={event => {
         // Native disabled controls alone cannot stop same-turn requestSubmit.
-        if (saving.current || pending || !dirty || stale) { event.preventDefault(); return; }
+        if (saving.current || busy || !dirty || stale) { event.preventDefault(); return; }
         saving.current = true;
       }}>
       {available ? <><input type="hidden" name="textRevision" value={editor.revision} /><input type="hidden" name="manualFields" value={JSON.stringify(editor.manualFields)} /></> : <p className="text-sm sm:col-span-2">Caption editing is not available yet. Title, alt text and capture date can still be edited.</p>}
       <input type="hidden" name="sortOrder" value={photograph.sortOrder ?? ""} />
       {stale ? <Alert role="status" className="sm:col-span-2">
         <p>This photograph has newer saved text. Your unsaved edits have been kept; load the latest version before saving.</p>
-        <Action type="button" tone="secondary" disabled={pending} onClick={discard}>Load latest saved text</Action>
+        <Action type="button" tone="secondary" disabled={busy} onClick={discard}>Load latest saved text</Action>
       </Alert> : null}
-      <fieldset disabled={pending} className="contents">
+      <fieldset disabled={busy} className="contents">
         <FormField className="sm:col-span-2" label="Title">
           <AdminInput name="title" maxLength={200} value={values.title} onChange={event => change("title", event.target.value)} />
           <span className="text-xs font-normal">{source("title")}</span>
@@ -138,7 +154,8 @@ export function PhotographEditForm({ photograph, automaticAlt = false, returnHre
       <summary className="min-h-11 cursor-pointer py-3 focus-visible:outline-2">Remove this photograph</summary>
       <p className="mb-2 max-w-prose text-sm">Removes this photograph from the public archive, its photograph page, colour matching and the sitemap. Existing links to its page will stop working. Other photographs are kept.</p>
       <p className="mb-3 max-w-prose text-sm">Original-file cleanup is tracked. If it remains unfinished, review Tools → File maintenance. Removal does not recall copies already held by browsers or search engines.</p>
-      <DeleteButton id={photograph.id} filename={photograph.filename} returnHref={returnHref} disabled={pending} />
+      <DeleteButton id={photograph.id} filename={photograph.filename} returnHref={returnHref} disabled={busy}
+        startRemoval={action => { if (!saving.current) startRemoval(action); }} />
     </details>
   </section>;
 }

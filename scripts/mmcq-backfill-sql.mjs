@@ -22,8 +22,71 @@ set local lock_timeout = '5s';
 set local statement_timeout = '60s';
 set local idle_in_transaction_session_timeout = '60s';`;
 
+const queueRevision = "queue_photograph_catalogue_revision";
+const advanceRevision = "advance_photograph_catalogue_revision";
+const revisionCounter = "private.photograph_catalogue_revision";
+const revisionChanges = "private.photograph_catalogue_changes";
+const revisionTriggers = {
+  [queueRevision]: `
+begin
+  insert into private.photograph_catalogue_changes (transaction_id)
+  values (pg_current_xact_id())
+  on conflict (transaction_id) do nothing;
+  return null;
+end;
+`,
+  [advanceRevision]: `
+begin
+  update private.photograph_catalogue_revision
+  set revision = revision + 1 where singleton;
+  if not found then
+    raise exception 'Missing photograph catalogue revision';
+  end if;
+
+  delete from private.photograph_catalogue_changes
+  where transaction_id = new.transaction_id;
+  return null;
+end;
+`,
+};
+const sourceDefinitions = table => [
+  `CREATE TRIGGER ${queueRevision} AFTER INSERT OR DELETE OR UPDATE ON public.${table} FOR EACH ROW EXECUTE FUNCTION private.${queueRevision}()`,
+  `CREATE TRIGGER queue_photograph_catalogue_truncate AFTER TRUNCATE ON public.${table} FOR EACH STATEMENT EXECUTE FUNCTION private.${queueRevision}()`,
+];
+const advanceDefinition = `CREATE CONSTRAINT TRIGGER ${advanceRevision} AFTER INSERT ON ${revisionChanges} DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION private.${advanceRevision}()`;
+const approvedTrigger = (...definitions) => `tgenabled='O' and pg_get_triggerdef(oid) in (${definitions.map(literal).join(", ")})`;
+
+// The revision migration is atomic. Accept its complete trigger chain, or the
+// pre-migration schema with no user triggers on the palette tables.
+function revisionAssertions() {
+  return `if revision_installed then
+    if to_regclass('${revisionCounter}') is null or to_regclass('${revisionChanges}') is null then
+      raise exception 'Incomplete catalogue revision schema';
+    end if;
+    ${Object.entries(revisionTriggers).map(([name, body]) => `if not exists (
+      select from pg_proc where oid=to_regprocedure('private.${name}()')
+        and prorettype='trigger'::regtype and prolang=(select oid from pg_language where lanname='plpgsql')
+        and prokind='f' and prosecdef and provolatile='v' and proparallel='u' and not proisstrict
+        and proconfig=array['search_path=""'] and prosrc=${literal(body)}
+    ) then
+      raise exception 'Unexpected catalogue revision function: ${name}';
+    end if;`).join("\n    ")}
+    if exists (select from pg_trigger where tgrelid='${revisionCounter}'::regclass and not tgisinternal)
+      or exists (select from pg_rewrite where ev_class in ('${revisionCounter}'::regclass, '${revisionChanges}'::regclass))
+      or not exists (select from pg_trigger where tgrelid='${revisionChanges}'::regclass
+        and not tgisinternal and ${approvedTrigger(advanceDefinition)})
+      or exists (select from pg_trigger where tgrelid='${revisionChanges}'::regclass
+        and not tgisinternal and not (${approvedTrigger(advanceDefinition)})) then
+      raise exception 'Unexpected private catalogue revision trigger/rule';
+    end if;
+  end if;`;
+}
+
 export function schemaAssertions() {
   return `do $schema$
+declare
+  revision_installed boolean := to_regclass('${revisionCounter}') is not null
+    or to_regclass('${revisionChanges}') is not null;
 begin
   if not exists (select from pg_roles where rolname=current_user and (rolsuper or rolbypassrls)) then
     raise exception 'A directly authorized BYPASSRLS database role is required';
@@ -31,6 +94,7 @@ begin
   if to_regclass('public.photo_palette_colours_new') is not null then
     raise exception 'Unexpected legacy _new relation; inspect schema before continuing';
   end if;
+  ${revisionAssertions()}
   ${TABLES.map(table => `
   if not exists (select from pg_class c join pg_namespace n on n.oid=c.relnamespace
     where n.nspname='public' and c.relname='${table}' and c.relkind='r' and not c.relispartition) then
@@ -47,7 +111,12 @@ begin
   if exists (select from pg_attribute where attrelid='public.${table}'::regclass and attnum>0 and not attisdropped and (attidentity<>'' or attgenerated<>'')) then
     raise exception 'Unexpected generated/identity columns: ${table}';
   end if;
-  ${table === "photographs" ? "" : `if exists (select from pg_trigger where tgrelid='public.${table}'::regclass and not tgisinternal)
+  if revision_installed and (select count(*) from pg_trigger where tgrelid='public.${table}'::regclass
+    and not tgisinternal and ${approvedTrigger(...sourceDefinitions(table))}) <> 2 then
+    raise exception 'Missing or changed catalogue revision trigger: ${table}';
+  end if;
+  ${table === "photographs" ? "" : `if exists (select from pg_trigger where tgrelid='public.${table}'::regclass
+    and not tgisinternal and not (revision_installed and ${approvedTrigger(...sourceDefinitions(table))}))
     or exists (select from pg_rewrite where ev_class='public.${table}'::regclass) then
     raise exception 'Unexpected palette trigger/rule: ${table}';
   end if;

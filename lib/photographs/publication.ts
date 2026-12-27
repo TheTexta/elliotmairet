@@ -158,8 +158,6 @@ export function decodePublicationCommand(input: unknown): PrepareCommand | Publi
   };
 }
 
-// Uses the authenticated Supabase client and concrete R2 adapters; tests replace
-// those existing adapters rather than introducing another repository layer.
 export async function executePhotographPublication(command: PrepareCommand | PublishCommand, supabase: SupabaseClient): Promise<PublicationResult> {
   if (command.phase === "prepare") {
     const { format } = command;

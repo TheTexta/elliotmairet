@@ -57,7 +57,7 @@ jobs:
       - run: npm run doctor
       - run: npm run check
       - run: npm test
-      - run: npx --no-install playwright install --with-deps chromium
+      - run: npx --no-install playwright install --with-deps chromium webkit
       - run: npm run test:e2e
-      # Production build prerenders from Supabase. Keep that deployment gate
-      # separate: this job receives no production credentials or catalogue data.
+      # The production build downloads a Google font. Keep this job offline
+      # after dependency installation and browser setup.

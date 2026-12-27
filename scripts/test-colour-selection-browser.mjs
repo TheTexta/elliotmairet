@@ -21,6 +21,7 @@ export async function createColourSelectionFixture() {
     "react/jsx-runtime": "react/cjs/react-jsx-runtime.development.js",
     "react-dom": "react-dom/cjs/react-dom.development.js",
     "react-dom/client": "react-dom/cjs/react-dom-client.development.js",
+    "react-dom/server": "react-dom/cjs/react-dom-server-legacy.browser.development.js",
     scheduler: "scheduler/cjs/scheduler.development.js",
   })) {
     const [packageName, ...path] = file.split("/");
@@ -31,31 +32,43 @@ export async function createColourSelectionFixture() {
       [`./${name}`, `../app/(public)/gallery/[filename]/${name}.tsx`])),
     "@/lib/photographs/colour-palettes": "../lib/photographs/colour-palettes.ts",
     "@/lib/photographs/find-colour-matches": "../lib/photographs/find-colour-matches.ts",
+    "@/lib/photographs/masonry-geometry": "../lib/photographs/masonry-geometry.ts",
     "./colour.ts": "../lib/photographs/colour.ts",
     "./select-similar-matches.ts": "../lib/photographs/select-similar-matches.ts",
+    "../photo-gallery": "../app/(public)/gallery/photo-gallery.tsx",
+    "./fading-image": "../app/(public)/gallery/fading-image.tsx",
+    "./image-sizes": "../app/(public)/gallery/image-sizes.ts",
+    "./thumbnail-loading": "../app/(public)/gallery/thumbnail-loading.ts",
+    "./gallery-history-refresh": "../app/(public)/gallery/gallery-history-refresh.tsx",
+    "./photo-gallery-columns": "../app/(public)/gallery/photo-gallery-columns.ts",
   };
   for (const [name, path] of Object.entries(sources)) {
     modules[name] = ts.transpileModule(readFileSync(new URL(path, import.meta.url), "utf8"), {
       compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
     }).outputText;
   }
-  // Motion and thumbnails remain adapters; owner, hero, gallery effects, decoder,
-  // shared request cache and colour matcher are the actual application modules.
-  modules["motion/react"] = `
-const React = require("react");
-exports.useReducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
-exports.motion = { button: ({ animate, initial, transition, style, ...props }) => React.createElement("button", {
-  ...props, "data-motion-duration": transition.duration, style: { ...style, transform: "scale(" + animate.scale + ")" }
-}) };
+  modules["./photo-transition"] = "";
+  modules["../thumbnail-loading"] = 'module.exports = require("./thumbnail-loading");';
+  modules["@/lib/photographs/image-loader"] = `
+exports.__esModule = true;
+exports.default = ({src, width, quality}) => src.startsWith("/thumb/")
+  ? src + "?width=" + width + "&quality=" + quality
+  : "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='300'%20height='200'/%3E";
 `;
-  modules["../photo-gallery"] = `
-const React = require("react");
-exports.PhotoGallery = ({ photographs, ariaLabel }) => React.createElement("div", {
-  "aria-label": ariaLabel, "data-matches": JSON.stringify(photographs.map(photo => photo.filename)),
-  className: "grid grid-cols-2 gap-4 sm:grid-cols-3"
-}, photographs.map(photo => React.createElement("div", {
-  key: photo.filename, style: { aspectRatio: "3 / 2", background: photo.filename.includes("light") ? "#ddd" : "#222" }
-})));
+  modules["next/image"] = `
+exports.getImageProps = ({ loader, quality, ...props }) => ({ props: {
+  ...props, srcSet: [128, 256, 320, 640, 960].map(width =>
+    loader({ ...props, width, quality }) + " " + width + "w").join(", "),
+} });
+`;
+  modules["next/navigation"] = `
+exports.router = { refreshes: [], refresh() { this.refreshes.push(location.pathname + location.search); } };
+exports.useRouter = () => exports.router;
+exports.usePathname = () => exports.pathname;
+exports.useSearchParams = () => exports.searchParams;
+`;
+  modules["./transition-link"] = `
+exports.TransitionLink = ({href, children}) => require("react").createElement("a", {href}, children);
 `;
   const bundle = Object.entries(modules).map(([name, source]) => `${JSON.stringify(name)}: function(module, exports, require) {\n${source}\n}`).join(",\n");
   const script = `
@@ -84,7 +97,7 @@ require.freshSelection = () => {
       response.setHeader("Content-Type", "text/css"); response.end(css);
     } else if (request.url === "/") {
       response.setHeader("Content-Type", "text/html");
-      response.setHeader("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src data:; connect-src 'none'");
+      response.setHeader("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'");
       response.end('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Offline palette selection tests</title><link rel="stylesheet" href="/fixture.css"><body class="min-w-[320px] m-0 bg-white text-black text-sm uppercase"><main class="px-4" style="font-family: sans-serif"><div id="root"></div><div id="other"></div></main><pre id="results" hidden>Running…</pre><script src="/fixture.js"></script></body></html>');
     } else {
       response.writeHead(404); response.end();

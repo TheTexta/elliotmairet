@@ -2,6 +2,8 @@
 
 import { Trash2 } from "lucide-react";
 import { startTransition, useActionState } from "react";
+import { unstable_rethrow } from "next/navigation";
+import { useUnsavedChanges } from "./unsaved-changes";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 
@@ -14,9 +16,16 @@ const initialState: AdminActionState = {};
 export function CleanupRetryButton({ storagePath }: { storagePath: string }) {
   const confirm = useAdminConfirm();
   const [state, formAction, pending] = useActionState<AdminActionState, void>(
-    previous => retryStorageCleanupAction(storagePath, previous),
+    async previous => {
+      try { return await retryStorageCleanupAction(storagePath, previous); }
+      catch (error) {
+        unstable_rethrow(error);
+        return { error: "File removal could not be confirmed. Refresh File maintenance before trying again." };
+      }
+    },
     initialState,
   );
+  useUnsavedChanges(pending, pending);
 
   return (
     <div className="w-full shrink-0 sm:w-auto">

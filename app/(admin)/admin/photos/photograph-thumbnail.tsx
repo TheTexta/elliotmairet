@@ -20,7 +20,7 @@ export function PhotographPlaceholder({ photograph, index }: { photograph: Photo
 
 export function PhotographThumbnail({ photograph, returnHref, renderedCount = 48, onFocus, selected, onSelect }: {
   photograph: PhotographPreview; returnHref: string; renderedCount?: number; onFocus?: () => void;
-  selected?: boolean; onSelect?: () => void;
+  selected?: boolean; onSelect?: (id: string) => void;
 }) {
   const [failed, setFailed] = useState(false);
   const ratio = photograph.width / photograph.height;
@@ -35,7 +35,7 @@ export function PhotographThumbnail({ photograph, returnHref, renderedCount = 48
     ...thumbnailProps(photograph), onFocus };
   if (onSelect) return <button {...props} type="button" aria-pressed={selected}
     aria-label={`Select photo ${photograph.title || photograph.filename} (${photograph.filename}), captured ${photograph.capturedAt || "date unknown"}`}
-    onClick={onSelect}>{preview}<span className="cms-gallery-mark" aria-hidden="true">{selected ? <Check size={16} /> : null}</span></button>;
+    onClick={() => onSelect(photograph.id)}>{preview}<span className="cms-gallery-mark" aria-hidden="true">{selected ? <Check size={16} /> : null}</span></button>;
   return <Link {...props} href={`/admin/photos/${photograph.id}/edit?returnTo=${encodeURIComponent(returnHref)}`}
     prefetch={false} aria-label={`Edit photo ${photograph.title || photograph.filename} (${photograph.filename})`}
     onClick={event => {

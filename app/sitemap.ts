@@ -1,16 +1,15 @@
 import type { MetadataRoute } from "next";
 
-import { readPhotographs } from "@/lib/photographs/queries";
+import { getPhotographs } from "@/lib/photographs/queries";
 import { photographUrl } from "@/lib/photographs/storage";
 import { absoluteUrl, catalogueLastModified, photographPath } from "@/lib/seo";
 import { readSiteContentUpdatedAt } from "@/lib/site-content/queries";
 
-// Cache the XML, not another daily snapshot underneath the hourly fallback.
-export const revalidate = 3600;
+export const revalidate = 0;
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const [photographs, siteUpdatedAt] = await Promise.all([
-    readPhotographs(),
+    getPhotographs(),
     readSiteContentUpdatedAt(),
   ]);
   const homepageLastModified = catalogueLastModified(photographs, siteUpdatedAt);

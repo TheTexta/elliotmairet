@@ -42,6 +42,7 @@ const eslintConfig = defineConfig([
   },
   // Override default ignores of eslint-config-next.
   globalIgnores([
+    ".github/modernize/.runtime/**",
     // Default ignores of eslint-config-next:
     ".next/**",
     "out/**",

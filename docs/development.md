@@ -27,6 +27,7 @@ exceptions are in [`dependency-updates.md`](dependency-updates.md).
 | --- | --- |
 | `NEXT_PUBLIC_SUPABASE_URL` | Supabase API origin; set explicitly for the intended environment. |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Required public client key. Legacy `NEXT_PUBLIC_SUPABASE_ANON_KEY` is also accepted. |
+| `PHOTOGRAPH_CATALOGUE_CACHE` | Server-only. Defaults to revision-based caching. Set `off` to bypass the revision and read the atomic snapshot directly. See [rollout requirements](public-gallery.md#catalogue-cache). |
 | `CMS_ACCESS_MODE` | Server-only: unset / `legacy` preserves existing access; optional `shadow` compares shared `elliot` membership after verified Auth, without changing legacy decisions. Shared cutover is blocked pending Elliot-specific RLS/RPC review. See [CMS integration](shared-cms.md). |
 | `CMS_MEDIA_DELETE_ENABLED` | Server-only, default off. Keep unset / `false` for Media inspection rollout. Only exact `true` enables the new guarded Media deletion action/UI, requiring separate approval. Inspection and existing Photos/maintenance actions are unaffected. See [Media inventory](photograph-storage.md#media-inventory). |
 | `DEXTERY_MEDIA_ENABLED` | Server-only, default off. Exact `true` enables the shared library in Media and its authenticated proxy. |
@@ -38,7 +39,7 @@ exceptions are in [`dependency-updates.md`](dependency-updates.md).
 | `CLOUDFLARE_R2_BUCKET` | Published bucket; the example is `elliotmairet`. |
 | `CLOUDFLARE_R2_STAGING_BUCKET` | Separate private staging bucket; the example is `elliotmairet-staging`. |
 
-Public catalogue browsing/builds need the Supabase public configuration and
+Public catalogue requests need the Supabase public configuration and
 working image delivery, not R2 write credentials. Admin object operations require
 the complete R2 server configuration. The two buckets must be different; never
 expose staging through public delivery.
@@ -91,9 +92,9 @@ to a local directory containing `master.m3u8` and its files.
 ## Schema and admin access
 
 The target database must already have the schema in
-[`supabase/migrations`](../supabase/migrations). Catalogue reads are required for
-development and `npm run build`, which prerenders public routes from Supabase;
-an unreachable or unmigrated catalogue can fail the build. A frontend install
+[`supabase/migrations`](../supabase/migrations). Catalogue reads happen when
+requests arrive. An unreachable or unmigrated catalogue can fail a request
+even after a successful build. A frontend install
 does not create or migrate that database.
 
 For a new backend, have an authorized operator review/apply the migration chain
@@ -122,7 +123,7 @@ npm run dev
 
 Open <http://localhost:3000>; authorized administrators sign in at
 `/admin/login`. For a production-mode local server, run `npm run build` followed
-by `npm run start`; the build contacts the configured Supabase catalogue.
+by `npm run start`; check the configured catalogue before browsing.
 
 ## Checks and rollout boundary
 
@@ -138,12 +139,12 @@ npm run verify
 ```
 
 `doctor` reads only local package/lockfile data, checks Node 22+, installed
-dependency versions and Sharp's native runtime, and reports whether Chromium is
-present. It never loads environment files, installs packages, contacts services
-or checks production health. Missing Chromium is a warning there; browser suites
+dependency versions and Sharp's native runtime, and checks for Chromium and WebKit.
+It never loads environment files, installs packages, contacts services
+or checks production health. A missing browser is a warning there; browser suites
 fail if it cannot launch.
 
-`check` runs lint, `next typegen` and `tsc --noEmit --incremental false`.
+`check` runs `check:features`, lint, `next typegen` and `tsc --noEmit --incremental false`.
 Lint treats warnings as failures and includes type-aware checks for dropped
 promises, promises in synchronous contexts and awaiting non-promises. Use
 `npm run lint:fix` for ESLint's autofixes.
@@ -157,10 +158,20 @@ Node's native coverage for instrumented modules, excluding `*.test.mjs` files.
 It has no CI threshold and does not report browser execution or code loaded
 through anonymous VM fixtures.
 
-`test:e2e` runs the finite colour, CMS and gallery browser fixtures. `verify`
-combines `check`, `test` and `test:e2e`. CI uses the same commands, installing
-dependencies and Playwright Chromium/OS dependencies first. The local commands
-never install dependencies automatically.
+`test:e2e` runs the colour, CMS and gallery fixtures, then the production-mode
+history and sitemap tests against local data. `verify` combines `check`, `test`
+and `test:e2e`. CI installs Chromium and WebKit before `test:e2e`. Install them
+locally with `npx --no-install playwright install chromium webkit`.
+The [live catalogue check](public-gallery.md#catalogue-cache) runs separately.
+
+Run the SQL concurrency suite only in an empty, disposable PostgreSQL cluster
+with `dblink` available, assertions enabled, and one private Unix socket
+directory. The suite creates roles and tables and runs the snapshot and revision
+tests before blocking readers behind concurrent palette replacements.
+
+```bash
+psql -X -v ON_ERROR_STOP=1 -f supabase/tests/photograph-catalogue-concurrency.sql
+```
 
 Individual suites:
 
@@ -171,6 +182,8 @@ npm run test:similarity
 npm run test:images
 npm run test:admin
 npm run test:cms-browser
+npm run test:gallery-freshness
+npm run test:sitemap
 npm run test:text
 npm run test:layout
 npm run test:palette:backfill
@@ -192,11 +205,12 @@ fails on browser errors/unexpected runtime requests and closes browser/server in
 `finally`. Only the fixture's HTML/JS/CSS paths are permitted; all other browser
 network traffic is blocked. No Next server, environment files or production
 requests are used. Actual selection/hero/gallery effects, palette decoder/cache
-and matching code run against fictional data. Motion and thumbnails are adapters;
+and matching code run against fictional data. Links and thumbnail images are adapters;
 the fixture compiles public Tailwind utilities, with a system-font substitute for
 the production Montserrat download. It checks normal/reduced motion, native
-keyboard Retry/focus, 320px/desktop layout and 200% text sizing, not real photograph
-delivery, font metrics or screen-reader speech. For optional fixture screenshots,
+keyboard Retry/focus, touch selection, responsive columns and 200% text sizing.
+Real photograph delivery, font metrics and screen-reader speech need separate checks.
+For optional fixture screenshots,
 set `COLOUR_TEST_SCREENSHOTS` to a local output directory.
 `node scripts/test-colour-selection-browser.mjs` still serves the same fixture for
 interactive inspection; stop it after use.
@@ -228,9 +242,7 @@ fixture; see [its safeguards](photograph-text-generation.md#verification).
 [`mmcq-backfill.md`](mmcq-backfill.md#offline-checks). Never point fixture SQL at
 an existing database.
 
-CI and `verify` intentionally omit `build`: Vercel's catalogue-reading build
-and public Google-font download are not offline. No fixture-build mode is
-implemented; adding one would require a separate, guarded data/font boundary.
+CI and `verify` omit `build` because it downloads a public Google font.
 The real build remains a separate deployment gate. Green offline checks do not prove database reachability,
 live permissions, successful deployment or authenticated upload acceptance.
 Verify a visible Actions run after an authorized push. Deliberately testing a

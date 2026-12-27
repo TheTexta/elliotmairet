@@ -8,6 +8,22 @@ const browser = await chromium.launch();
 try {
   for (const width of [390, 1440]) {
     const page = await browser.newPage({ viewport: { width, height: 900 } });
+    await page.addInitScript(() => {
+      const animate = Element.prototype.animate;
+      const reveals = new WeakMap();
+      window.replayedThumbnails = [];
+      Element.prototype.animate = function (...args) {
+        const grid = this.closest("[data-colour-results]");
+        if (grid && this.matches("[data-thumbnail]")) {
+          const links = reveals.get(grid) ?? new Set();
+          const href = this.closest("a").href;
+          if (links.has(href)) window.replayedThumbnails.push(href);
+          links.add(href);
+          reveals.set(grid, links);
+        }
+        return animate.apply(this, args);
+      };
+    });
     page.setDefaultTimeout(5000);
     const requests = [];
     let gate;
@@ -68,6 +84,23 @@ try {
       assert.equal(await wrapper.evaluate(el => getComputedStyle(el).opacity), "1");
       assert.equal(await page.evaluate(() => scrollY), 0);
       console.log(`${width}px: ${from} → photo passed`);
+    }
+    const result = page.locator("main article a").first();
+    await result.scrollIntoViewIfNeeded();
+    const firstHref = await result.getAttribute("href");
+    for (const nextWidth of [width, width === 390 ? 1440 : 390, width]) {
+      await page.setViewportSize({ width: nextWidth, height: 900 });
+      await page.waitForFunction(() => {
+        const columns = new Set([...document.querySelectorAll("main article")].map(node => node.offsetLeft));
+        return columns.size === (innerWidth < 768 ? 2 : 3);
+      });
+      await page.waitForFunction(() => [...document.querySelectorAll("main article img")].every(image => {
+        const rect = image.getBoundingClientRect();
+        return rect.bottom <= 0 || rect.top >= innerHeight ||
+          (image.naturalWidth && image.closest('[data-thumbnail="loaded"]'));
+      }));
+      assert.equal(await result.getAttribute("href"), firstHref);
+      assert.deepEqual(await page.evaluate(() => window.replayedThumbnails), [], "Resizing never replays a loaded thumbnail fade");
     }
     await header.click();
     await page.waitForURL(origin + "/");

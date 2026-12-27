@@ -1,12 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { startTransition, useActionState, useState, useTransition } from "react";
+import { useActionState, useState, useTransition, type TransitionStartFunction } from "react";
 import { unstable_rethrow, useRouter } from "next/navigation";
 import { Action, Field, Select } from "@/lib/shared-cms/react";
 import type { MediaInventory, MediaItem } from "@/lib/media/inventory";
 import type { AdminActionState } from "../actions";
 import { useAdminConfirm } from "../confirm-provider";
+import { useUnsavedChanges } from "../photos/unsaved-changes";
 import { removeUnusedMediaAction } from "./actions";
 
 const storeLabels = { "r2-published": "R2 · published", "r2-staging": "R2 · private staging", supabase: "Supabase · legacy" };
@@ -15,7 +16,7 @@ function formatBytes(bytes: number) {
   return bytes < 1024 ? `${bytes} B` : bytes < 1024 ** 2 ? `${(bytes / 1024).toFixed(1)} KiB` : `${(bytes / 1024 ** 2).toFixed(1)} MiB`;
 }
 
-function RemoveMediaButton({ item }: { item: MediaItem }) {
+function RemoveMediaButton({ item, startRemoval }: { item: MediaItem; startRemoval: TransitionStartFunction }) {
   const confirm = useAdminConfirm();
   const [state, action, pending] = useActionState<AdminActionState, FormData>(async (previous, data) => {
     try { return await removeUnusedMediaAction(item.id, item.fingerprint!, previous, data); }
@@ -30,14 +31,14 @@ function RemoveMediaButton({ item }: { item: MediaItem }) {
       })) return;
       const data = new FormData();
       data.set("confirmation", "permanently-remove");
-      startTransition(() => action(data));
+      startRemoval(() => action(data));
     }}>{state.message ? "Removed" : "Permanently remove"}</Action>
     {state.error ? <p className="mt-3 max-w-prose text-sm leading-6" role="alert">{state.error}</p> : null}
     {state.message ? <p className="mt-3 text-sm" role="status">{state.message}</p> : null}
   </div>;
 }
 
-function InspectMedia({ item, deletionEnabled }: { item: MediaItem; deletionEnabled: boolean }) {
+function InspectMedia({ item, startRemoval }: { item: MediaItem; startRemoval?: TransitionStartFunction }) {
   return <details className="min-w-0 border-t border-border py-4">
     <summary className="flex min-h-11 cursor-pointer flex-col justify-center gap-1 py-2 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
       <span className="min-w-0 wrap-anywhere text-base font-medium">{item.filename}</span>
@@ -59,8 +60,8 @@ function InspectMedia({ item, deletionEnabled }: { item: MediaItem; deletionEnab
         <ul className="mt-2">{item.references.map(photo => <li key={photo.id}><Link prefetch={false} className="admin-back-link wrap-anywhere" href={`/admin/photos/${photo.id}/edit`}>Open {photo.filename} in Photos</Link></li>)}</ul>
       </section> : null}
       {item.job ? <p className="wrap-anywhere text-sm leading-6">Tracked {item.job.operation} · Safety window ends {item.job.not_before}.</p> : null}
-      {deletionEnabled && item.store !== "supabase" && item.job?.storage_provider === "r2" && item.status === "unused" && item.fingerprint
-        ? <RemoveMediaButton item={item} />
+      {startRemoval && item.store !== "supabase" && item.job?.storage_provider === "r2" && item.status === "unused" && item.fingerprint
+        ? <RemoveMediaButton item={item} startRemoval={startRemoval} />
         : null}
       {item.job ? <Link prefetch={false} className="admin-back-link" href="/admin/photos/tools#file-maintenance">File maintenance</Link> : null}
     </div>
@@ -72,10 +73,12 @@ export function MediaLibrary({ inventory, deletionEnabled = false }: { inventory
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("all");
   const [refreshing, startRefresh] = useTransition();
+  const [removing, startRemoval] = useTransition();
+  useUnsavedChanges(removing, removing);
   const query = search.trim().toLocaleLowerCase();
   const matches = inventory.items.filter(item => (status === "all" || item.status === status)
     && [item.filename, item.path, item.store, ...item.files.map(file => file.path)].some(value => value.toLocaleLowerCase().includes(query)));
-  return <div className="max-w-5xl">
+  return <fieldset disabled={removing} className="min-w-0 max-w-5xl">
     <p className="max-w-prose text-sm leading-6">{deletionEnabled ? "Only verified unused R2 files can be removed." : "Inspection only. File deletion is disabled."} Repository assets and external embeds are not included.</p>
     <div className="my-4 flex flex-wrap items-center gap-4">
       <Action type="button" tone="secondary" onClick={() => startRefresh(() => router.refresh())} disabled={refreshing} loading={refreshing} loadingLabel="Refreshing…">Refresh inventory</Action>
@@ -94,7 +97,7 @@ export function MediaLibrary({ inventory, deletionEnabled = false }: { inventory
       </Select>}</Field>
     </div>
     <p className="mb-4 text-sm" role="status">{matches.length} of {inventory.items.length} media records</p>
-    {matches.length ? matches.map(item => <InspectMedia key={`${item.id}:${item.fingerprint}`} item={item} deletionEnabled={deletionEnabled} />)
+    {matches.length ? matches.map(item => <InspectMedia key={`${item.id}:${item.fingerprint}`} item={item} startRemoval={deletionEnabled ? startRemoval : undefined} />)
       : <p className="border-t border-border py-6 text-sm leading-6">{inventory.items.length ? "No media matches this search. Try another filename or filter." : inventory.issues.length ? "No records could be verified yet." : "No editor-managed uploads or stored files were found."}</p>}
-  </div>;
+  </fieldset>;
 }

@@ -5,7 +5,6 @@ import { ViewTransition } from "react";
 import {
   getPhotographByFilename,
   getPhotographPalette,
-  getPhotographs,
 } from "@/lib/photographs/queries";
 import { photographUrl } from "@/lib/photographs/storage";
 import {
@@ -26,40 +25,13 @@ import { heroImageProps } from "../image-sizes";
 import { ScrollToTop } from "../scroll-to-top";
 import { PhotographColourSelection } from "./photograph-colour-selection";
 
-function decodeRouteFilename(filename: string) {
-  let decodedFilename = filename;
-
-  for (let attempt = 0; attempt < 2; attempt += 1) {
-    try {
-      const nextFilename = decodeURIComponent(decodedFilename);
-
-      if (nextFilename === decodedFilename) {
-        break;
-      }
-
-      decodedFilename = nextFilename;
-    } catch {
-      break;
-    }
-  }
-
-  return decodedFilename;
-}
-
-export const revalidate = 86400;
-
-export async function generateStaticParams() {
-  const photographs = await getPhotographs();
-
-  return photographs.map(({ filename }) => ({ filename }));
-}
+export const revalidate = 0;
 
 export async function generateMetadata({
   params,
 }: PageProps<"/gallery/[filename]">): Promise<Metadata> {
   const { filename } = await params;
-  const decodedFilename = decodeRouteFilename(filename);
-  const photograph = await getPhotographByFilename(decodedFilename);
+  const photograph = await getPhotographByFilename(filename);
 
   if (!photograph) {
     return {
@@ -102,9 +74,8 @@ export async function generateMetadata({
 export default async function PhotographPage({
   params,
 }: PageProps<"/gallery/[filename]">) {
-  const { filename } = await params;
-  const decodedFilename = decodeRouteFilename(filename);
-  const photograph = await getPhotographByFilename(decodedFilename);
+  const { filename: encodedFilename } = await params;
+  const photograph = await getPhotographByFilename(decodeURIComponent(encodedFilename));
 
   if (!photograph) {
     notFound();
