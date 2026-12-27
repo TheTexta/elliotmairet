@@ -73,10 +73,6 @@ export type TextSnapshot = {
   }>;
 };
 
-export const emptyTextSources: TextSources = {
-  title: "unset", description: "unset", alt_text: "unset",
-};
-
 export function photographCaption(photograph: {
   description?: string | null;
   captionMode?: CaptionMode;
@@ -120,6 +116,10 @@ export function validatePhotographTextFields(value: unknown): PhotographTextFiel
   return fields as PhotographTextFields;
 }
 
+function isSafeInteger(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value);
+}
+
 export function validateTextImport(value: unknown) {
   const envelope = object(value);
   const config = object(envelope.config);
@@ -138,16 +138,16 @@ export function validateTextImport(value: unknown) {
       typeof row.storagePath !== "string" || !row.storagePath || row.storagePath.length > 1024 ||
       typeof row.previewSha256 !== "string" || !sha256Pattern.test(row.previewSha256) ||
       typeof row.filename !== "string" || !row.filename || row.filename.length > 255 ||
-      !Number.isSafeInteger(row.width) || (row.width as number) <= 0 ||
-      !Number.isSafeInteger(row.height) || (row.height as number) <= 0 ||
-      !Number.isSafeInteger(row.textRevision) || (row.textRevision as number) < 0 ||
+      !isSafeInteger(row.width) || row.width <= 0 ||
+      !isSafeInteger(row.height) || row.height <= 0 ||
+      !isSafeInteger(row.textRevision) || row.textRevision < 0 ||
       typeof row.responseId !== "string" || !row.responseId || row.responseId.length > 200 ||
       typeof row.model !== "string" || !/^gpt-6\.1-sol(?:-[a-z0-9-]+)?$/.test(row.model)) {
       throw new Error("A draft is missing its photograph, preview, response or revision identity.");
     }
     return {
       photographId: row.photographId, filename: row.filename, storagePath: row.storagePath,
-      width: row.width as number, height: row.height as number, textRevision: row.textRevision as number,
+      width: row.width, height: row.height, textRevision: row.textRevision,
       previewSha256: row.previewSha256, fields: validatePhotographTextFields(row.fields),
       responseId: row.responseId, model: row.model,
       usage: row.usage && typeof row.usage === "object" ? row.usage : null,

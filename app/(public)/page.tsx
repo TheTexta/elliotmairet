@@ -1,15 +1,15 @@
 import type { Metadata } from "next";
 
-import { getPhotographs } from "@/lib/photographs/queries";
+import { getPhotographsWithPalettes } from "@/lib/photographs/queries";
 import { getSiteContent } from "@/lib/site-content/queries";
 import { absoluteUrl, photographSocialImage, siteName } from "@/lib/seo";
 
-export const revalidate = 86400;
+export const revalidate = 0;
 
 export async function generateMetadata(): Promise<Metadata> {
 	const [siteContent, photographs] = await Promise.all([
 		getSiteContent(),
-		getPhotographs(),
+		getPhotographsWithPalettes(),
 	]);
 	const socialImage = photographs[0]
 		? [photographSocialImage(photographs[0])]

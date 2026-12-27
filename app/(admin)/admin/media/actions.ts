@@ -34,7 +34,6 @@ export async function removeUnusedMediaAction(
     return { error: "File ownership, usage or contents changed or could not be verified. Refresh Media and inspect it again. No removal was attempted." };
   }
   try {
-    // No manifest/mode argument or legacy maintenance fallback is exposed.
     await cleanupReviewedR2Media(supabase, item);
     invalidatePhotographsAndPalettes();
     revalidatePath("/admin/photos");

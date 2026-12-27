@@ -1,6 +1,6 @@
 import { COLUMNS, TABLES } from "./mmcq-backfill-sql.mjs";
 import { desiredSnapshot } from "./backfill-mmcq-palettes.mjs";
-import { rgbToLab } from "../lib/palette/k-means.js";
+import { rgbToLab } from "../lib/palette/rgb.js";
 import { rgbToOklab } from "../lib/palette/oklab-k-medoids.js";
 
 export function payload(id, colours = [[200, 30, 10], [20, 60, 220]]) {

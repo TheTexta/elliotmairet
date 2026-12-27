@@ -1,6 +1,5 @@
-import { unstable_cache } from "next/cache";
+import { cache } from "react";
 
-import { cacheTags } from "@/lib/cache-tags";
 import { createPublicClient } from "@/lib/supabase/public";
 
 function footerDescription(footerText: string) {
@@ -8,7 +7,7 @@ function footerDescription(footerText: string) {
 }
 
 export const defaultFooterText =
-  "Elliot Mairet is a Montreal based photographer from Victoria BC.\n\nAbove all else he is grateful for you";
+  "Elliot Mairet is a Montreal-based photographer from Victoria, British Columbia.\n\nHe is grateful for you.";
 export const defaultSeoTitle = "Elliot Mairet";
 export const defaultSeoDescription = footerDescription(defaultFooterText);
 
@@ -29,7 +28,7 @@ const defaultSiteContent: SiteContent = {
   seoTitle: defaultSeoTitle,
 };
 
-export const getSiteContent = unstable_cache(async (): Promise<SiteContent> => {
+export async function readSiteContent(): Promise<SiteContent | null> {
   const supabase = createPublicClient();
   const { data, error } = await supabase
     .from("site_content")
@@ -41,7 +40,7 @@ export const getSiteContent = unstable_cache(async (): Promise<SiteContent> => {
     console.error("site_content_footer_read_failed", {
       message: error?.message ?? "The singleton row is missing.",
     });
-    return defaultSiteContent;
+    return null;
   }
 
   const row = data as SiteContentRow;
@@ -51,14 +50,9 @@ export const getSiteContent = unstable_cache(async (): Promise<SiteContent> => {
     seoDescription: footerDescription(row.footer_text),
     seoTitle: row.seo_title?.trim() || defaultSeoTitle,
   };
-}, ["site-content", "footer", "footer-description-v3"], {
-  revalidate: 86400,
-  tags: [cacheTags.siteContent],
-});
-
-export async function getFooterText() {
-  return (await getSiteContent()).footerText;
 }
+
+export const getSiteContent = cache(async () => (await readSiteContent()) ?? defaultSiteContent);
 
 export async function readSiteContentUpdatedAt(): Promise<string | undefined> {
   const { data, error } = await createPublicClient()
@@ -67,7 +61,6 @@ export async function readSiteContentUpdatedAt(): Promise<string | undefined> {
     .eq("singleton", true)
     .maybeSingle();
 
-  // On a failed refresh, let ISR retain the last good sitemap.
   if (error) throw error;
   return data?.updated_at;
 }

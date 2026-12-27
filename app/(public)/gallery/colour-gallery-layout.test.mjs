@@ -148,7 +148,8 @@ test("public navigation, content frame and mobile footer consume the shared gall
     const { default: PublicLayout } = loadComponent("../layout.tsx", {
       "@/lib/photographs/masonry-geometry": { masonryGap: gap },
       "@/lib/photographs/storage": { photographImageOrigin: () => "https://images.example.test" },
-      "@/lib/site-content/queries": { getFooterText: async () => "Archive description" },
+      "@/lib/site-content/queries": { getSiteContent: async () => ({ footerText: "Archive description" }) },
+      "./gallery/gallery-history-refresh": { GalleryHistoryRefresh: () => null },
       "./gallery/index-navigation": { IndexNavigation },
       "./image-preconnect": { ImagePreconnect: () => null },
       "./preview-navigation-bridge": { PreviewNavigationBridge: () => null },

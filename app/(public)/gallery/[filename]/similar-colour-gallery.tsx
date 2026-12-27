@@ -1,19 +1,31 @@
 "use client";
 
-import { motion, useReducedMotion } from "motion/react";
-import { useEffect, useRef, useState } from "react";
+import { startTransition, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { loadColourPalettes } from "@/lib/photographs/colour-palettes";
 import {
   findColourMatches,
   type ColourMatch,
+  type ColourSearchPhotograph,
 } from "@/lib/photographs/find-colour-matches";
 
-import { PhotoGallery } from "../photo-gallery";
+import { PhotoGallery, preloadColourRow } from "../photo-gallery";
+import { thumbnailMargin } from "../thumbnail-loading";
 
 const colourResultPageSize = 36;
 const galleryFadeOutDurationMs = 100;
 const galleryFadeInDurationMs = 300;
+
+const desktop = "(min-width: 48rem)";
+function currentColumns() {
+  return matchMedia(desktop).matches ? 3 : 2;
+}
+
+function subscribeToColumns(onChange: () => void) {
+  const query = matchMedia(desktop);
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
+}
 
 function waitForGalleryFadeOut(signal: AbortSignal) {
   return new Promise<void>((resolve) => {
@@ -40,15 +52,23 @@ export function SimilarColourGallery({
   onSelect: (hex: string) => void;
 }) {
   const [matches, setMatches] = useState<ColourMatch[]>();
+  const columns = useSyncExternalStore(
+    subscribeToColumns,
+    currentColumns,
+    () => null,
+  );
   const [visibleCount, setVisibleCount] = useState(colourResultPageSize);
-  const matchesRef = useRef<ColourMatch[] | undefined>(undefined);
+  const displayed = useRef<{
+    catalogue?: ColourSearchPhotograph[];
+    hexes: string;
+    matches: ColourMatch[];
+  }>(undefined);
+  const resultsRef = useRef<HTMLElement>(null);
   const loadTriggerRef = useRef<HTMLDivElement>(null);
-  const requestRef = useRef<ReturnType<typeof loadColourPalettes>>(undefined);
-  const retryAfterRef = useRef<ReturnType<typeof loadColourPalettes>>(undefined);
+  const activeRequest = useRef<AbortController>(undefined);
   const retryPendingRef = useRef(false);
-  const [retryAttempt, setRetryAttempt] = useState(0);
+  const [validation, setValidation] = useState(0);
   const [isRetrying, setIsRetrying] = useState(false);
-  const reduceMotion = useReducedMotion();
   const [status, setStatus] = useState<
     "idle" | "loading" | "fading-out" | "error"
   >("loading");
@@ -57,23 +77,39 @@ export function SimilarColourGallery({
   const isPending = status === "loading" || status === "fading-out";
   const isSwitchingColour = isPending && matches !== undefined && !isRetrying;
   const hasPreviousResults = Boolean(matches?.length);
-  const feedback = status === "error"
-    ? hasPreviousResults
-      ? "Similar photographs could not be updated. Previous results are still shown."
-      : "Similar photographs could not be loaded."
-    : isPending
-      ? `${isRetrying ? "Trying again…" : "Finding similar photographs…"}${hasPreviousResults ? " Previous results are still shown." : ""}`
-      : matches?.length === 0
-        ? "No similar photographs found."
-        : "";
+  const fadeDuration = status === "fading-out" ? galleryFadeOutDurationMs : galleryFadeInDurationMs;
+  const paletteHexes = palette.join(",");
+
+  function matchFeedback() {
+    if (status === "error") {
+      return hasPreviousResults
+        ? "Colour matches didn't update. You're seeing the previous results."
+        : "Colour matches didn't load.";
+    }
+    if (isPending) {
+      const message = isRetrying ? "Trying again…" : "Finding colour matches…";
+      return hasPreviousResults ? `${message} You're seeing the previous results.` : message;
+    }
+    return matches?.length === 0 ? "No other photographs match." : "";
+  }
 
   function retry() {
     if (status !== "error" || retryPendingRef.current) return;
     retryPendingRef.current = true;
-    retryAfterRef.current = requestRef.current;
     setIsRetrying(true);
-    setRetryAttempt((attempt) => attempt + 1);
+    setValidation((count) => count + 1);
   }
+
+  useEffect(() => {
+    function onRestore() {
+      activeRequest.current?.abort();
+      // Join the route refresh so a withdrawn detail can unmount before matching.
+      startTransition(() => setValidation((count) => count + 1));
+    }
+
+    window.addEventListener("gallery:restored", onRestore);
+    return () => window.removeEventListener("gallery:restored", onRestore);
+  }, []);
 
   useEffect(() => {
     const trigger = loadTriggerRef.current;
@@ -96,29 +132,52 @@ export function SimilarColourGallery({
   }, [hasMore, status, visibleCount]);
 
   useEffect(() => {
-    const hexes = selectedHex ? [selectedHex] : palette;
+    const hexes = selectedHex ?? paletteHexes;
     const controller = new AbortController();
+    activeRequest.current = controller;
 
     async function loadMatches() {
+      const previous = displayed.current;
       setStatus("loading");
 
       try {
-        const request = loadColourPalettes(retryAfterRef.current);
-        retryAfterRef.current = undefined;
-        requestRef.current = request;
-        const photographs = await request;
+        const photographs = await loadColourPalettes({
+          forceBody: retryPendingRef.current,
+          signal: controller.signal,
+        });
 
         if (controller.signal.aborted) {
           return;
         }
 
-        const result = findColourMatches(photographs, hexes, currentFilename);
+        if (previous?.catalogue === photographs && previous.hexes === hexes) {
+          setStatus("idle");
+          return;
+        }
+
+        if (previous && previous.catalogue !== photographs) {
+          const images = new Map(photographs.map(({ filename, imageUrl }) => [filename, imageUrl]));
+          const remaining = previous.matches.filter(({ filename, imageUrl }) => images.get(filename) === imageUrl);
+          if (remaining.length !== previous.matches.length) {
+            displayed.current = { hexes: previous.hexes, matches: remaining };
+            setMatches(remaining);
+          }
+        }
+
+        const result = findColourMatches(photographs, hexes.split(","), currentFilename);
 
         if (!result) {
           throw new Error("Colour search could not match the selected palette.");
         }
 
-        if (matchesRef.current) {
+        if ((previous || selectedHex) && resultsRef.current) {
+          const { top } = resultsRef.current.getBoundingClientRect();
+          if (top >= -thumbnailMargin && top <= window.innerHeight + thumbnailMargin) {
+            preloadColourRow(result.matches, previous?.matches, currentColumns(), controller.signal);
+          }
+        }
+
+        if (displayed.current?.matches.length && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
           setStatus("fading-out");
           await waitForGalleryFadeOut(controller.signal);
 
@@ -127,9 +186,9 @@ export function SimilarColourGallery({
           }
         }
 
-        matchesRef.current = result.matches;
+        displayed.current = { catalogue: photographs, hexes, matches: result.matches };
         setMatches(result.matches);
-        setVisibleCount(colourResultPageSize);
+        if (previous?.hexes !== hexes) setVisibleCount(colourResultPageSize);
         setStatus("idle");
       } catch {
         if (!controller.signal.aborted) {
@@ -146,8 +205,9 @@ export function SimilarColourGallery({
     void loadMatches();
 
     return () => controller.abort();
-  }, [currentFilename, palette, selectedHex, retryAttempt]);
+  }, [currentFilename, paletteHexes, selectedHex, validation]);
 
+  const feedback = matchFeedback();
   return (
     <>
       <nav
@@ -156,24 +216,20 @@ export function SimilarColourGallery({
         style={{ gridTemplateColumns: `repeat(${palette.length}, minmax(0, 1fr))` }}
       >
         {palette.map((hex, index) => (
-          <motion.button
-            aria-label={`Show photographs similar to ${hex}`}
+          <button
+            aria-label={`Find photographs with colours close to ${hex}`}
             aria-pressed={selectedHex === hex}
-            animate={{
-              opacity: 1,
-              scale: selectedHex ? (selectedHex === hex ? 1 : 0.25) : 0.5,
-            }}
-            className="block cursor-pointer border-0 p-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#050505]"
-            initial={{ opacity: 0, scale: 0 }}
+            className={`palette-swatch block cursor-pointer border-0 p-0 disabled:hidden focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#050505] ${
+              selectedHex ? "scale-25 aria-pressed:scale-100" : "scale-50"
+            }`}
+            disabled={columns === null}
             key={`${hex}-${index}`}
-            onClick={() => onSelect(hex)}
-            style={{ backgroundColor: hex }}
-            title={`Find similar colours to ${hex}`}
-            transition={{
-              delay: 0,
-              duration: reduceMotion ? 0 : 0.36,
-              ease: [0.22, 1, 0.36, 1],
+            onClick={() => {
+              if (selectedHex === hex) setValidation((count) => count + 1);
+              else onSelect(hex);
             }}
+            style={{ backgroundColor: hex }}
+            title={`Find photographs with colours close to ${hex}`}
             type="button"
           />
         ))}
@@ -194,23 +250,19 @@ export function SimilarColourGallery({
       </div>
 
       <section
+        ref={resultsRef}
         aria-busy={isPending}
+        inert={status === "fading-out"}
         className={`transition-opacity ease-out motion-reduce:transition-none ${
           status === "fading-out" ? "opacity-0" : "opacity-100"
         }`}
-        style={{
-          transitionDuration: `${
-            status === "fading-out"
-              ? galleryFadeOutDurationMs
-              : galleryFadeInDurationMs
-          }ms`,
-        }}
+        style={{ transitionDuration: `${fadeDuration}ms` }}
       >
-        {matches ? (
+        {matches && columns ? (
           <>
             <PhotoGallery
-              ariaLabel="Photographs ordered by colour similarity"
-              layout="grid"
+              ariaLabel="Photographs by closest colour match"
+              columns={columns}
               photographs={hasMore ? matches.slice(0, visibleCount) : matches}
             />
             {hasMore ? (

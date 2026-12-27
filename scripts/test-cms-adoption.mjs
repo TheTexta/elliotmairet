@@ -37,6 +37,7 @@ export async function testCmsAdoption({ page, origin, screenshots }) {
     assert.equal(await saving.getAttribute("aria-busy"), "true", "Action exposes pending busy state");
     assert.equal(await form.getAttribute("aria-busy"), "true");
     assert.equal(await title.isDisabled(), true);
+    assert.equal(await page.locator('button[aria-label^="Remove permanently:"]').isDisabled(), true);
     const discard = form.getByRole("button", { name: "Discard changes", exact: true });
     const discardBusy = await discard.boundingBox();
     assert.equal(await discard.isDisabled(), true);

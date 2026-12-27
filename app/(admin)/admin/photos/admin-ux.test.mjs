@@ -57,6 +57,7 @@ function hooks() {
   let cursor = 0, changed = false, reducer, result = {}, pending = false, jobs = [];
   return {
     react: {
+      memo: component => component, useMemo: compute => compute(),
       useState(initial) {
         const slot = cursor++;
         if (!(slot in slots)) slots[slot] = typeof initial === "function" ? initial() : initial;
@@ -152,8 +153,16 @@ test("new revisions refresh clean editors but never overwrite dirty editors", ()
   assert.equal(refreshed.revision, 1);
   assert.equal(refreshed.seenRevision, 2);
   assert.equal(state.refreshPhotoEditor(refreshed, newer, false), refreshed);
+  const reverted = { ...refreshed, values: refreshed.saved, manualFields: [] };
+  assert.equal(state.refreshPhotoEditor(reverted, newer, false).values.title, "New title");
   assert.equal(state.refreshPhotoEditor(initial, newer, true), initial);
   assert.equal(state.refreshPhotoEditor(initial, { ...photo, textRevision: 0 }, false), initial);
+});
+
+test("missing text state never attributes generated text to the editor", () => {
+  const unavailable = { ...photo, textSources: undefined };
+  assert.equal(state.createPhotoEditor(unavailable).sources.title, undefined);
+  assert.equal(state.createPhotoEditor({ ...unavailable, textMetadataAvailable: false }).sources.title, "manual");
 });
 
 test("intentional clears and touch-then-revert remain dirty and protected", () => {
@@ -622,11 +631,11 @@ test("delete confirmation never calls the action on Cancel; confirmation dispatc
   for (const accepted of [false, true]) {
     let calls = 0, warning;
     const { DeleteButton } = load("./delete-button.tsx", {
-      react: { startTransition: work => work(), useActionState: reducer => [{}, () => { void reducer(); }, false] },
+      react: { useActionState: reducer => [{}, () => { void reducer(); }, false] },
       "./photo-page-actions": { removePhotographAndReturnAction: async (id, href) => { assert.equal(id, "photo-a"); assert.equal(href, "/admin/photos?page=2"); calls++; } },
       "../confirm-provider": { useAdminConfirm: () => async options => { warning = options; return accepted; } },
     });
-    const tree = DeleteButton({ id: "photo-a", filename: "original.jpg", returnHref: "/admin/photos?page=2" });
+    const tree = DeleteButton({ id: "photo-a", filename: "original.jpg", returnHref: "/admin/photos?page=2", startRemoval: work => work() });
     await find(tree, node => node.type === "button").props.onClick();
     assert.equal(calls, accepted ? 1 : 0);
     assert.match(warning.description, /original\.jpg.*cannot be undone/s);
@@ -892,20 +901,20 @@ test("gallery position restores scroll and thumbnail focus only for its matching
   position.restoreGalleryPosition("/admin/photos")(); flush(); assert.equal(scrolled.length, 1);
 });
 
-test("removal delegates to tracked cleanup, revalidates the editor and redirects with its result", async () => {
+test("removal delegates to tracked cleanup, refreshes the router and redirects with its result", async () => {
   for (const pending of [false, true]) {
-    const calls = [], paths = [];
+    const calls = [];
     const { removePhotographAndReturnAction } = load("./photo-page-actions.ts", {
       "../actions": { deletePhotographAction: async id => { calls.push(id); return { message: pending ? "File removal is pending in Advanced tools." : "Photograph removed." }; } },
-      "./archive-state": archive, "next/cache": { revalidatePath: (...args) => paths.push(args) },
+      "./archive-state": archive, "next/cache": { refresh: () => calls.push("refresh") },
       "next/navigation": { redirect: href => { throw new Error(`redirect:${href}`); } },
     });
     await assert.rejects(removePhotographAndReturnAction("photo-a", "/admin/photos?q=tree&page=2"), new RegExp(`redirect:/admin/photos\\?q=tree&removed=${pending ? "pending" : "done"}`));
-    assert.deepEqual(calls, ["photo-a"]); assert.deepEqual(paths, [["/admin/photos/[id]/edit", "page"]]);
+    assert.deepEqual(calls, ["photo-a", "refresh"]);
   }
   const { removePhotographAndReturnAction } = load("./photo-page-actions.ts", {
     "../actions": { deletePhotographAction: async () => { throw new Error("Removal failed"); } }, "./archive-state": archive,
-    "next/cache": { revalidatePath() { assert.fail("No confirmed removal"); } },
+    "next/cache": { refresh() { assert.fail("No confirmed removal"); } },
     "next/navigation": { redirect() { assert.fail("Do not leave on failure"); } },
   });
   await assert.rejects(removePhotographAndReturnAction("photo-a", "/admin/photos"), /Removal failed/);
@@ -942,7 +951,7 @@ test("selection is explicit, selects every matching record and clears on filter 
   assert.equal(nodes(tree, node => node.type === "photo-thumbnail")[0].props.onSelect, undefined);
   button("Select photographs").props.onClick(); tree = h.render();
   const first = nodes(tree, node => node.type === "photo-thumbnail")[0];
-  first.props.onSelect(); tree = h.render();
+  first.props.onSelect(first.props.photograph.id); tree = h.render();
   assert.equal(nodes(tree, node => node.type === "photo-thumbnail")[0].props.selected, true);
   assert.ok(find(tree, node => node.props?.role === "status" && node.props.children[0] === 1));
   find(tree, node => node.type === "button" && node.props.children[0] === "Select all ").props.onClick(); tree = h.render();

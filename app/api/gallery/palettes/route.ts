@@ -1,13 +1,14 @@
-import { getPhotographsWithPalettes } from "@/lib/photographs/queries";
+import { createHash } from "node:crypto";
+
+import { getGallerySnapshot } from "@/lib/photographs/queries";
 import { photographUrl } from "@/lib/photographs/storage";
 import type { ColourSearchPhotograph } from "@/lib/photographs/find-colour-matches";
 import { photographImageAlt } from "@/lib/seo";
 
-export const dynamic = "force-static";
-export const revalidate = 86400;
+export const revalidate = 0;
 
-export async function GET() {
-  const photographs = await getPhotographsWithPalettes();
+export async function GET(request: Request) {
+  const { photographs, revision } = await getGallerySnapshot();
   const body: ColourSearchPhotograph[] = photographs.flatMap((photograph) =>
     photograph.palette.length
       ? [
@@ -32,5 +33,16 @@ export async function GET() {
       : [],
   );
 
-  return Response.json(body);
+  const json = JSON.stringify(body);
+  const headers = new Headers({ "Cache-Control": "private, no-store" });
+  if (revision !== null) {
+    const etag = `"${createHash("sha256").update(json).digest("base64url")}"`;
+    headers.set("ETag", etag);
+    const condition = request.headers.get("if-none-match");
+    if (condition === "*" || condition?.split(",").some(tag => tag.trim().replace(/^W\//, "") === etag)) {
+      return new Response(null, { status: 304, headers });
+    }
+  }
+  headers.set("Content-Type", "application/json");
+  return new Response(json, { headers });
 }

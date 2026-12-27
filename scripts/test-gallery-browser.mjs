@@ -12,9 +12,11 @@ import { renderToStaticMarkup } from "react-dom/server";
 import postcss from "postcss";
 import tailwindcss from "@tailwindcss/postcss";
 import ts from "typescript";
-import { chromium } from "playwright";
+import { chromium, webkit } from "playwright";
 
 import { masonryGap, masonryGeometry, photographAspectRatio } from "../lib/photographs/masonry-geometry.ts";
+import { photographImageLoadScript } from "../lib/photographs/image-load-script.ts";
+import { thumbnailMargin } from "../app/(public)/gallery/thumbnail-loading.ts";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const require = createRequire(import.meta.url);
@@ -43,7 +45,7 @@ const { FadingImage } = load(gallery + "fading-image.tsx", {
 const { galleryImageSizes } = load(gallery + "image-sizes.ts");
 const { ContentFrame } = load(gallery + "content-frame.tsx");
 const photographs = Array.from({ length: 273 }, (_, index) => ({
-  filename: `fictional-${index}.jpg`, year: "2026",
+  filename: `fictional-${index}.jpg`, year: index === 0 ? "" : "2026",
   width: [1200, 1200, 800, 1600, 1200][index % 5],
   height: [800, 650, 1200, 900, 800][index % 5],
   imageUrl: `/images/${index}.svg`,
@@ -77,6 +79,13 @@ const html = new Map([["/", markup(false)], ["/eager", markup(true)]]);
 // Drive the native observer for the static archive's network and geometry checks.
 const script = "const exports = {};\n" + compile(gallery + "thumbnail-loading.ts") +
   '\ndocument.querySelectorAll("[data-deferred-photograph]").forEach(exports.observeThumbnail); window.fixtureReady = true;';
+
+function distantPaths(images) {
+  return images.filter(image => {
+    const box = image.getBoundingClientRect();
+    return box.top > innerHeight + 300 || box.bottom < -300;
+  }).map(image => new URL(image.dataset.thumbnailSrc, location.href).pathname);
+}
 
 async function testMountedThumbnails(browser) {
   // Use the same development React builds as the colour-selection browser fixture.
@@ -197,17 +206,20 @@ try {
     const path = new URL(request.url, "http://fixture.invalid").pathname;
     if (path === "/fixture.css") {
       response.setHeader("Content-Type", "text/css"); response.end(css);
+    } else if (path === "/head.js") {
+      response.setHeader("Content-Type", "text/javascript"); response.end(photographImageLoadScript(thumbnailMargin));
     } else if (path === "/fixture.js") {
       response.setHeader("Content-Type", "text/javascript"); response.end(script);
     } else if (html.has(path)) {
       response.setHeader("Content-Type", "text/html");
       response.setHeader("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'none'");
-      response.end(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Offline gallery fixture</title><link rel="stylesheet" href="/fixture.css"><body>${html.get(path)}<script defer src="/fixture.js"></script></body></html>`);
+      response.end(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Offline gallery fixture</title><link rel="stylesheet" href="/fixture.css"><script src="/head.js"></script><body>${html.get(path)}<script defer src="/fixture.js"></script></body></html>`);
     } else { response.writeHead(404); response.end(); }
   });
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
   const origin = `http://127.0.0.1:${server.address().port}`;
-  browser = await chromium.launch({ timeout: 15_000 });
+  const engine = process.argv.includes("--webkit") ? webkit : chromium;
+  browser = await engine.launch({ timeout: 15_000 });
   await testMountedThumbnails(browser);
   for (const width of [390, 1440]) {
     let baseline;
@@ -217,6 +229,7 @@ try {
       });
       const requests = [], blocked = [], errors = [];
       const gate = Promise.withResolvers();
+      const client = Promise.withResolvers();
       try {
         const handleRequest = async route => {
           const url = new URL(route.request().url());
@@ -229,14 +242,31 @@ try {
               body: `<svg xmlns="http://www.w3.org/2000/svg" width="${photo.width}" height="${photo.height}"><rect width="100%" height="100%" fill="#aaa"/></svg>`,
             });
           }
-          if (url.origin === origin && ["/", "/eager", "/fixture.css", "/fixture.js"].includes(url.pathname)) return route.continue();
+          if (url.origin === origin && url.pathname === "/fixture.js") {
+            if (!eager) await client.promise;
+            return route.continue();
+          }
+          if (url.origin === origin && ["/", "/eager", "/fixture.css", "/head.js"].includes(url.pathname)) return route.continue();
           blocked.push(url.href); return route.abort();
         };
         await context.route("**/*", handleRequest);
         const page = await context.newPage();
         page.setDefaultTimeout(5_000);
         page.on("pageerror", error => errors.push(error.message));
-        await page.goto(origin + (eager ? "/eager" : "/"), { waitUntil: "domcontentloaded", timeout: 10_000 });
+        await page.goto(origin + (eager ? "/eager" : "/"), { waitUntil: "commit", timeout: 10_000 });
+        if (!eager) {
+          await page.waitForFunction(() => {
+            const articles = [...document.querySelectorAll("article")];
+            return articles.length === 273 && articles.every(article => {
+              const box = article.getBoundingClientRect();
+              return box.top >= innerHeight || box.bottom <= 0 || article.querySelector("img").srcset;
+            });
+          });
+          assert.equal(await page.evaluate(() => window.fixtureReady), undefined);
+          const premature = await page.locator("img[data-deferred-photograph][srcset]").evaluateAll(distantPaths);
+          assert.deepEqual(premature, [], "distant thumbnails stay deferred before the client loads");
+          client.resolve();
+        }
         await page.waitForFunction(() => window.fixtureReady);
         await page.waitForFunction(() => getComputedStyle(document.querySelector(".canvas")).containerType === "inline-size");
         const geometry = () => page.locator("article").evaluateAll(nodes => nodes.map(node => {
@@ -248,18 +278,21 @@ try {
         gate.resolve();
         await page.waitForLoadState("networkidle", { timeout: 10_000 });
         assert.deepEqual(await geometry(), before, "image loading never shifts a reserved slot");
-        const visible = await page.locator("article img").evaluateAll(images =>
+        const visibleImages = () => page.locator("article img").evaluateAll(images =>
           images.filter(image => {
             const box = image.getBoundingClientRect();
             return box.top < innerHeight && box.bottom > 0;
           }).map(image => ({ loaded: image.complete && image.naturalWidth > 0, loading: image.loading })));
+        const visible = await visibleImages();
         assert.ok(visible.length > 0 && visible.every(image => image.loaded), "every visible image loads");
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, "no horizontal overflow");
         assert.equal(await page.locator("article a").count(), 273, "all links stay present and keyboard-accessible");
+        assert.match(await page.locator('a[href="/gallery/fictional-0.jpg"] img').getAttribute("alt"), /^Archive photograph \d+$/);
         if (eager) {
           baseline = before;
           assert.equal(requests.length, 273, "fixture reproduces the original eager archive");
         } else {
+          assert.equal(new Set(requests).size, requests.length, "attaching observers never duplicates a thumbnail request");
           assert.deepEqual(before, baseline, "lazy policy preserves every desktop/mobile position and dimension");
           assert.ok(requests.length < (width === 390 ? 40 : 80), `${width}px: ${requests.length} requests exceeds initial budget`);
           assert.ok(await page.locator('img[loading="eager"]').count() <= 4, "only the leading breakpoint union is eager");
@@ -276,6 +309,19 @@ try {
           }, spatialLast);
           await page.waitForLoadState("networkidle", { timeout: 10_000 });
           assert.ok(requests.length > initial, "scrolling loads deferred images");
+          const deepY = await page.evaluate(() => scrollY);
+          assert.ok(deepY > 2 * page.viewportSize().height, "reload starts deep in the archive");
+          const distant = await page.locator("img[data-deferred-photograph]").evaluateAll(distantPaths);
+          requests.length = 0;
+          await page.evaluate(() => location.reload());
+          await page.waitForFunction(() => performance.getEntriesByType("navigation")[0]?.type === "reload" && window.fixtureReady);
+          await page.waitForLoadState("networkidle", { timeout: 10_000 });
+          assert.equal(await page.evaluate(() => scrollY), deepY, "reload restores the archive position");
+          const restored = await visibleImages();
+          assert.ok(restored.length > 0 && restored.every(image => image.loaded), "every restored image loads");
+          assert.ok(requests.length > 0, "reload requests fresh images");
+          assert.deepEqual(requests.filter(path => distant.includes(path)), [], "reload skips distant deferred thumbnails");
+          console.log(`${width}x844: ${requests.length} requests on reload at y=${deepY}`);
           await page.locator("article a").last().focus();
           assert.equal(await page.locator("article a").last().evaluate(link => document.activeElement === link), true,
             "deferred links remain focusable without a load-more interaction");
@@ -322,6 +368,7 @@ try {
         assert.deepEqual(blocked, [], "no external or unexpected requests");
         assert.deepEqual(errors, [], "no browser errors");
       } finally {
+        client.resolve();
         gate.resolve();
         await context.close();
       }

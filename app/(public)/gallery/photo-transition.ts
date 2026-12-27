@@ -7,26 +7,61 @@ import { heroImageProps } from "./image-sizes";
 export type PhotoSource = { src: string; width: number; height: number };
 
 let exit: Animation | undefined;
+let pendingHero: { src: string; image: HTMLImageElement; timer: number } | undefined;
 
-export function cancelPhotoExit() {
+// WebKit can finish a download even after its image loses both sources.
+const preloadDelay = 40;
+
+function preloadReducedMotionHero(photo: PhotoSource, props: ReturnType<typeof getImageProps>["props"]) {
+  const image = new Image();
+  const timer = window.setTimeout(() => {
+    image.fetchPriority = "high";
+    if (props.sizes) image.sizes = props.sizes;
+    if (props.srcSet) image.srcset = props.srcSet;
+    image.src = props.src;
+  }, preloadDelay);
+  pendingHero = { src: photo.src, image, timer };
+  window.addEventListener("popstate", cancelPhotoExit);
+  window.addEventListener("pagehide", cancelPhotoExit);
+}
+
+// On route commit the displayed image can still be using the pending request.
+export function finishPhotoExit() {
+  if (pendingHero) window.clearTimeout(pendingHero.timer);
+  pendingHero = undefined;
   exit?.cancel();
   exit = undefined;
   window.removeEventListener("popstate", cancelPhotoExit);
   window.removeEventListener("pagehide", cancelPhotoExit);
 }
 
+export function cancelPhotoExit() {
+  pendingHero?.image.removeAttribute("src");
+  pendingHero?.image.removeAttribute("srcset");
+  finishPhotoExit();
+}
+
 // A route ViewTransition can wait for eager images before it even captures the
 // outgoing page. Start here instead, while Next fetches the destination.
 export function beginPhotoExit(photo: PhotoSource, navigate: () => void) {
   const page = document.querySelector<HTMLElement>("[data-gallery-page]");
-  if (!page?.animate || matchMedia("(prefers-reduced-motion: reduce)").matches) return false;
-  if (exit) return true;
+  if (!page?.animate) return false;
+  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (exit) return !reducedMotion;
+  if (pendingHero) {
+    if (reducedMotion && pendingHero.src === photo.src) return false;
+    cancelPhotoExit();
+  }
 
   const { props } = getImageProps({
     ...heroImageProps(photo.src, photo.width, photo.height),
     alt: "",
     loader: photographImageLoader,
   });
+  if (reducedMotion) {
+    preloadReducedMotionHero(photo, props);
+    return false;
+  }
   preload(props.src, {
     as: "image",
     imageSrcSet: props.srcSet,

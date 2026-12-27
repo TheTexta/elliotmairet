@@ -28,7 +28,13 @@ function readableFilename(filename: string) {
     .trim();
 }
 
-export function photographImageAlt(photograph: Photograph, fallback = `Photograph from ${photograph.year}`) {
+function photographLabel(year: string) {
+  return year ? `Photograph from ${year}` : "Photograph";
+}
+
+type ImageText = Pick<Photograph, "altText" | "title" | "year">;
+
+export function photographImageAlt(photograph: ImageText, fallback = photographLabel(photograph.year)) {
   return (
     normalizedText(photograph.altText) ??
     normalizedText(photograph.title) ??
@@ -37,13 +43,7 @@ export function photographImageAlt(photograph: Photograph, fallback = `Photograp
 }
 
 export function photographDisplayTitle(photograph: Photograph) {
-  const title = normalizedText(photograph.title);
-
-  if (title) {
-    return title;
-  }
-
-  return readableFilename(photograph.filename) || `Photograph from ${photograph.year}`;
+  return normalizedText(photograph.title) || readableFilename(photograph.filename) || photographLabel(photograph.year);
 }
 
 export function photographDescription(photograph: Photograph) {
@@ -52,7 +52,8 @@ export function photographDescription(photograph: Photograph) {
   const title = normalizedText(photograph.title);
 
   if (title) {
-    return `${title}, ${photograph.year}. Photograph by ${siteName}.`;
+    const datedTitle = photograph.year ? `${title}, ${photograph.year}` : title;
+    return `${datedTitle}. Photograph by ${siteName}.`;
   }
 
   const altText = normalizedText(photograph.altText);
@@ -61,10 +62,10 @@ export function photographDescription(photograph: Photograph) {
     return `${altText} Photograph by ${siteName}.`;
   }
 
-  return `Photograph from ${photograph.year} by ${siteName}.`;
+  return `${photographLabel(photograph.year)} by ${siteName}.`;
 }
 
-export function photographSocialImage(photograph: Photograph) {
+export function photographSocialImage(photograph: ImageText & Pick<Photograph, "width" | "height" | "storagePath">) {
   const width = Math.min(1200, photograph.width);
 
   return {

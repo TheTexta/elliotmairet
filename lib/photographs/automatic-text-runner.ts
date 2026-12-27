@@ -8,8 +8,6 @@ type Job = { jobId: string; leaseId: string; photographId: string; storagePath: 
   kind?: "upload" | "description_alt"; title?: string | null; description?: string };
 type Rpc = (name: string, args: Record<string, unknown>) => PromiseLike<{ data: unknown; error: unknown }>;
 
-// Pure orchestration seam for offline provider/failure tests. The production
-// wrapper supplies a stateless public-key client plus a narrow worker capability.
 export async function runAutomaticTextJob({ rpc, key, secret, photographId, fetcher = fetch, onApplied }: {
   rpc: Rpc; key?: string; secret?: string; photographId?: string; fetcher?: typeof fetch;
   onApplied?: () => void;

@@ -40,6 +40,7 @@ export function UploadForm({ returnHref = "/admin/photos", automaticAlt = false 
   const [dateSource, setDateSource] = useState<UploadDate["source"] | null>(null);
   const [readingDate, setReadingDate] = useState(false);
   const [selection, setSelection] = useState<{ file: File; preview: string } | null>(null);
+  const [textVersion, setTextVersion] = useState(0);
   const [state, setState] = useState<UploadState>({ status: "idle" });
   const [upload] = useState(() => createPhotographUpload((next) => {
     setState(next);
@@ -112,6 +113,7 @@ export function UploadForm({ returnHref = "/admin/photos", automaticAlt = false 
                   const file = event.currentTarget.files?.[0];
                   const dateRead = ++dateReadRef.current;
                   upload.reset(Boolean(file));
+                  if (selection) setTextVersion(version => version + 1);
                   setSelection(file ? { file, preview: URL.createObjectURL(file) } : null);
                   setCapturedAt("");
                   setDateSource(null);
@@ -150,7 +152,7 @@ export function UploadForm({ returnHref = "/admin/photos", automaticAlt = false 
             </FormField>
             <details className="sm:col-span-2">
               <summary className="min-h-11 cursor-pointer py-3 text-sm focus-visible:outline-2">Add your own text (optional)</summary>
-              <div className="space-y-4">
+              <div className="space-y-4" key={textVersion}>
                 <p className="text-sm">Leave these blank for automatic text. Anything you write is protected from generation.</p>
                 <FormField label="Title"><AdminInput maxLength={200} name="title" /></FormField>
                 {automaticAlt !== false ? <p className="text-sm">{automaticAlt === null ? "Alt text settings could not be checked. Uploads still work without manual alt text; use Photo tools to reload the setting."

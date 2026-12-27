@@ -5,6 +5,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { spawn, spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 import os from "node:os";
 import { COLUMNS, TABLES, literal, snapshotSql, transitionSql } from "./mmcq-backfill-sql.mjs";
@@ -17,7 +18,8 @@ test("isolated Postgres atomic backfill / rollback", { skip: process.env.DOCKER_
   const docker = args => spawnSync("docker", args, { encoding: "utf8", timeout: 180_000, maxBuffer: 16 * 1024 * 1024 });
   const sql = (input, ok = true) => {
     const r = spawnSync("docker", ["exec", "-i", name, "psql", "-X", "-qAt", "-U", "postgres", "-v", "ON_ERROR_STOP=1"], { input, encoding: "utf8", timeout: 90_000, maxBuffer: 16 * 1024 * 1024 });
-    if (ok) assert.equal(r.status, 0, r.stderr);
+    if (ok instanceof RegExp) assert.match(r.stderr, ok);
+    else if (ok) assert.equal(r.status, 0, r.stderr);
     else assert.notEqual(r.status, 0, "Expected transaction to fail");
     return r.stdout.trim();
   };
@@ -44,8 +46,8 @@ test("isolated Postgres atomic backfill / rollback", { skip: process.env.DOCKER_
   async function gate(statement) {
     const session = connection(`begin;\n${statement};\nselect 'gate-ready';`, true);
     await waitFor(() => session.output().includes("gate-ready"), "Independent transaction did not acquire its gate");
-    return async () => {
-      session.child.stdin.end("commit;\n");
+    return async (outcome = "commit") => {
+      session.child.stdin.end(`${outcome};\n`);
       const result = await session.done;
       assert.equal(result.status, 0, result.stderr);
     };
@@ -236,6 +238,61 @@ test("isolated Postgres atomic backfill / rollback", { skip: process.env.DOCKER_
       reset();
       assert.equal(Object.keys(COLUMNS).length, TABLES.length);
       assert.equal(snapshot().tables.photographs.length, 2);
+    });
+
+    await t.test("approved revision triggers advance on commit and reject definition drift", async () => {
+      reset();
+      const migration = name => readFileSync(new URL(`../supabase/migrations/${name}.sql`, import.meta.url), "utf8");
+      sql("create role anon; create role authenticated; create role service_role; create schema private;");
+      sql(migration("20261226000000_photograph_catalogue_snapshot"));
+      sql(migration("20261226000001_photograph_catalogue_revision"));
+      sql(migration("20261227182550_guard_photograph_snapshots"));
+      const revision = () => sql("select public.photograph_catalogue_revision()");
+      const baseline = snapshot();
+      assert.equal(revision(), "0");
+
+      const broken = transitionSql(before, after, "apply").replace("-- offline-test-midwrite-failure-point", "raise exception 'Injected offline failure';");
+      sql(broken, false);
+      assert.equal(revision(), "0");
+      unchanged(baseline);
+      assert.equal(sql(transitionSql(before, after, "apply")), "applied");
+      assert.equal(revision(), "1");
+      assert.equal(verify(), "after");
+      assert.equal(sql(transitionSql(before, after, "apply")), "already-applied");
+      assert.equal(revision(), "1");
+      assert.equal(sql(transitionSql(before, after, "rollback")), "rolled-back");
+      assert.equal(revision(), "2");
+      unchanged(baseline);
+      assert.equal(sql("select n from public.text_sentinel"), "0");
+
+      for (const change of [
+        "create trigger unexpected after insert on public.photo_palette_colours for each row execute function public.test_photo_trigger()",
+        "alter table public.photo_palette_colours disable trigger queue_photograph_catalogue_revision",
+        "create or replace function private.queue_photograph_catalogue_revision() returns trigger language plpgsql security definer set search_path='' as $$ begin return null; end; $$",
+        "alter table private.photograph_catalogue_changes disable trigger advance_photograph_catalogue_revision",
+      ]) {
+        // Simulate drift and check the diagnostic without committing the schema change.
+        const unsafeSnapshot = snapshotSql().replace("repeatable read read only;", () => `repeatable read;\n${change};`);
+        sql(unsafeSnapshot, /Unexpected (palette trigger|catalogue revision function|private catalogue revision trigger)|Missing or changed catalogue revision trigger/);
+      }
+      unchanged(baseline);
+
+      const snapshotAt = expected => JSON.parse(sql(`select public.photograph_catalogue_snapshot_at(true, ${literal(expected)})`));
+      const committedRevision = revision();
+      const committedRows = snapshotAt(committedRevision);
+      for (const outcome of ["rollback", "commit"]) {
+        const release = await gate("update public.photo_oklab_features set oklab_l=0.25 where rank=1");
+        try {
+          assert.equal(revision(), committedRevision);
+          assert.deepEqual(snapshotAt(committedRevision), committedRows);
+        } finally { await release(outcome); }
+        if (outcome === "rollback") {
+          assert.equal(revision(), committedRevision);
+          assert.deepEqual(snapshotAt(committedRevision), committedRows);
+        }
+      }
+      assert.deepEqual(snapshotAt(committedRevision), { changed: true });
+      assert(snapshotAt(revision()).some(row => row.palette[0]?.oklab_l === 0.25));
     });
   } finally {
     if (created) assert.equal(docker(["stop", name]).status, 0, "Could not stop the owned test container");

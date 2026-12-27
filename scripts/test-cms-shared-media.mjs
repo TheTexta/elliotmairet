@@ -59,8 +59,10 @@ export async function testCmsSharedMedia({ page, origin, screenshots }) {
     }
     return route.fulfill({ contentType: "application/vnd.apple.mpegurl", body: "#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXT-X-ENDLIST\n" });
   });
+  const firstPart = Promise.withResolvers();
   await page.route(`${partOrigin}/part/*`, async route => {
     puts++;
+    if (puts === 1) await firstPart.promise;
     assert.equal(route.request().method(), "PUT");
     assert.equal(route.request().headers().authorization, undefined);
     const partNumber = Number(new URL(route.request().url()).pathname.split("/").at(-1));
@@ -114,6 +116,13 @@ export async function testCmsSharedMedia({ page, origin, screenshots }) {
   }
   await selectFile();
   await page.getByRole("button", { name: "Upload privately", exact: true }).click();
+  try {
+    await page.getByRole("button", { name: "Pause transfer", exact: true }).waitFor();
+    await page.locator('main a[href="/admin/photos"]').click();
+    assert.equal(new URL(page.url()).pathname, "/admin/media", "Inventory links cannot interrupt an active upload");
+  } finally {
+    firstPart.resolve();
+  }
   await page.getByRole("alert").filter({ hasText: "Media part transfer failed" }).waitFor();
   assert.deepEqual(confirmed, [{ partNumber: 1 }]);
   await page.reload();

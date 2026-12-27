@@ -16,15 +16,17 @@ import { updateSiteContentAction, type AdminActionState } from "../actions";
 import { useUnsavedChanges } from "../photos/unsaved-changes";
 
 const initialState: AdminActionState = {};
+type EditableContent = Pick<SiteContent, "footerText" | "seoTitle">;
 
 function normalizeContent(footerText: string, seoTitle: string) {
   return { footerText: footerText.replace(/\r\n?/g, "\n"), seoTitle: seoTitle.trim() };
 }
 
-export function ContentForm({ initialContent }: { initialContent: Pick<SiteContent, "footerText" | "seoTitle"> }) {
-  const [footerText, setFooterText] = useState(initialContent.footerText);
-  const [seoTitle, setSeoTitle] = useState(initialContent.seoTitle);
-  const [saved, setSaved] = useState(() => normalizeContent(initialContent.footerText, initialContent.seoTitle));
+export function ContentForm({ initialContent }: { initialContent: EditableContent | null }) {
+  const [received, setReceived] = useState(initialContent);
+  const [footerText, setFooterText] = useState(initialContent?.footerText ?? "");
+  const [seoTitle, setSeoTitle] = useState(initialContent?.seoTitle ?? "");
+  const [saved, setSaved] = useState(() => initialContent && normalizeContent(footerText, seoTitle));
   const saving = useRef(false);
   const [state, formAction, pending] = useActionState(async (previousState: AdminActionState, formData: FormData) => {
     const submitted = normalizeContent(String(formData.get("footerText") ?? ""), String(formData.get("seoTitle") ?? ""));
@@ -38,8 +40,20 @@ export function ContentForm({ initialContent }: { initialContent: Pick<SiteConte
     } finally { saving.current = false; }
   }, initialState);
   const current = normalizeContent(footerText, seoTitle);
-  const dirty = current.footerText !== saved.footerText || current.seoTitle !== saved.seoTitle;
-  useUnsavedChanges(dirty || pending);
+  const dirty = saved !== null && (current.footerText !== saved.footerText || current.seoTitle !== saved.seoTitle);
+  useUnsavedChanges(dirty || pending, pending);
+
+  if (received !== initialContent) {
+    setReceived(initialContent);
+    if (initialContent && !dirty && !pending) {
+      setFooterText(initialContent.footerText);
+      setSeoTitle(initialContent.seoTitle);
+      setSaved(normalizeContent(initialContent.footerText, initialContent.seoTitle));
+    }
+  }
+  if (!saved) {
+    return <p role="alert">The saved site content could not load. Reload this page to try again.</p>;
+  }
 
   return (
     <form action={formAction} aria-label="Edit site content" aria-busy={pending} className="flex min-w-0 w-full max-w-3xl flex-col gap-6"
@@ -47,6 +61,7 @@ export function ContentForm({ initialContent }: { initialContent: Pick<SiteConte
         if (saving.current || pending || !dirty) { event.preventDefault(); return; }
         saving.current = true;
       }}>
+      {!initialContent && <p role="alert">The saved site content could not be refreshed. Your edits are still here.</p>}
       <fieldset disabled={pending} className="min-w-0 space-y-5">
       <legend className="mb-4 text-base font-medium">Search and link previews</legend>
       <div className="space-y-2">

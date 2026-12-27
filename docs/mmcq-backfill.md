@@ -3,7 +3,7 @@
 `scripts/backfill-mmcq-palettes.mjs` never loads `.env` files. No command starts a
 production container, changes schema/functions/grants, calls publication RPCs,
 changes photographs/text/media, or writes R2 objects. Only `apply` and `rollback`
-write production rows, and only in these four physical tables:
+write production rows, directly targeting these four physical tables:
 
 - `photo_palette_analyses`
 - `photo_palette_colours` (**not** `photo_palette_colours_new`)
@@ -12,8 +12,10 @@ write production rows, and only in these four physical tables:
 
 The palette table name must be explicitly supplied and must be the final name
 above. `_new` existing at all, views/partitioned tables, unexpected ordered typed
-columns/nullability, generated columns, palette rules/user triggers, or unexpected
-inbound palette foreign keys fail closed. No automatic schema repair exists.
+columns/nullability, generated columns, palette rules, unexpected palette user
+triggers, or unexpected inbound palette foreign keys fail closed. The tool accepts
+either the original trigger-free palette tables or the exact enabled catalogue
+revision triggers from `20261226000001_photograph_catalogue_revision.sql`.
 The fixed SSH target is `dextery@gmkserver.tail077753.ts.net`; the operator must
 verify its identity, reachability and the Docker container name. Remote commands
 use `docker exec -i CONTAINER psql -X -qAt -U postgres -d postgres -v ON_ERROR_STOP=1`.
@@ -139,6 +141,9 @@ checked again. Only exact expected state is replaced; partial/stale state aborts
 Children are removed before analysis rows; analyses are inserted before children.
 Final exact target-state comparison precedes the single commit. Any exception
 rolls back both colour spaces. No persistent run ledger/function is created.
+When the catalogue revision migration is present, its triggers advance the public
+catalogue revision once at commit. Failed writes, verification and no-write replays
+leave the revision unchanged.
 
 Rollback requires exact frozen after state (including full photographs), restores
 the exact before rows, original timestamps and absent analyses, and commits both
@@ -155,8 +160,7 @@ raw SDK/SSH/SQL diagnostics so credentials and catalogue content are not logged.
 
 HEAD protects against observed source drift; it cannot lock R2 against a later
 external mutation. Original keys must remain immutable during the apply window.
-Cache invalidation, application deployment and owner acceptance are separate
-operator steps; this script does not perform them.
+The tool does not call any application cache invalidation endpoint.
 
 ## Offline checks
 

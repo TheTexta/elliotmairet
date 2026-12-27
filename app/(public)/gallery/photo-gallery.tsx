@@ -1,7 +1,7 @@
-import type { CSSProperties } from "react";
+import { memo, type CSSProperties } from "react";
 import { photographAspectRatio } from "@/lib/photographs/masonry-geometry";
 
-import { FadingImage } from "./fading-image";
+import { FadingImage, preloadThumbnail } from "./fading-image";
 import { galleryImageSizes } from "./image-sizes";
 import { distributeGalleryItems } from "./photo-gallery-columns";
 import { TransitionLink } from "./transition-link";
@@ -14,9 +14,29 @@ export type PhotoGalleryItem = {
   imageUrl: string;
   alt?: string;
   palette?: string[];
-  closestHex?: string;
   difference?: number;
 };
+
+function thumbnailProps({ imageUrl, width, height }: PhotoGalleryItem, square = false) {
+  return {
+    src: imageUrl, sizes: galleryImageSizes, quality: 74,
+    width: square ? 1024 : width, height: square ? 1024 : height,
+  };
+}
+
+export function preloadColourRow(
+  photographs: PhotoGalleryItem[],
+  previous: PhotoGalleryItem[] | undefined,
+  columns: 2 | 3,
+  signal: AbortSignal,
+) {
+  const current = previous?.slice(0, columns);
+  for (const photograph of photographs.slice(0, columns)) {
+    if (!current?.some(item => item.imageUrl === photograph.imageUrl)) {
+      preloadThumbnail(thumbnailProps(photograph), signal);
+    }
+  }
+}
 
 export function GalleryItem({
   className = "",
@@ -29,51 +49,46 @@ export function GalleryItem({
   className?: string;
   highPriority?: boolean;
   index: number;
-  layout: "grid" | "masonry" | "positioned";
+  layout: "grid" | "positioned";
   photograph: PhotoGalleryItem;
   style?: CSSProperties;
 }) {
-  const archiveLabel = String(index + 1).padStart(3, "0");
+  const archiveNumber = String(index + 1).padStart(3, "0");
+  const archiveLabel = photograph.year ? `${archiveNumber}, ${photograph.year}` : archiveNumber;
   const imageAlt = photograph.alt?.trim() || (photograph.difference === undefined
-    ? `Archive photograph ${archiveLabel}, ${photograph.year}`
+    ? `Archive photograph ${archiveLabel}`
     : `Photograph with a colour difference of ${photograph.difference.toFixed(1)}`);
   const prioritize = highPriority ?? (photograph.difference === undefined && index < 2);
-  const unknownDimensions = layout === "positioned"
-    && ![photograph.width, photograph.height].every(value => Number.isFinite(value) && value > 0);
+  const hasDimensions = [photograph.width, photograph.height].every(value => Number.isFinite(value) && value > 0);
+  const useSquareFallback = layout === "positioned" && !hasDimensions;
 
   return (
     <article
-      className={`break-inside-avoid text-[#e2e1e1] ${className} ${
-        layout === "masonry" ? "mb-4 inline-block w-full align-top" : ""
-      }`}
-      style={layout === "grid" ? { order: index } : style}
+      className={`break-inside-avoid text-[#e2e1e1] ${className}`}
+      style={style}
     >
       <TransitionLink
         className="block no-underline focus-visible:outline focus-visible:outline-white"
         href={`/gallery/${encodeURIComponent(photograph.filename)}`}
         photo={{ src: photograph.imageUrl, width: photograph.width, height: photograph.height }}
-        prefetchOnIntent
         resetScroll
         transitionType={photograph.difference === undefined ? "gallery-to-photo" : "photo-to-photo"}
       >
         {/* The head script can mark cached thumbnails loaded before hydration. */}
         <figure
-          className={`group relative m-0 bg-white ${layout === "positioned" ? "" : "min-h-15"}`}
+          key={photograph.imageUrl}
+          className={`group relative m-0 bg-white ${layout === "positioned" ? "" : "w-full min-h-15"}`}
           data-thumbnail="pending"
           suppressHydrationWarning
-          style={layout === "positioned" ? { aspectRatio: 1 / photographAspectRatio(photograph) } : undefined}
+          style={hasDimensions || useSquareFallback ? { aspectRatio: 1 / photographAspectRatio(photograph) } : undefined}
         >
           <FadingImage
+            {...thumbnailProps(photograph, useSquareFallback)}
             alt={imageAlt}
             className={layout === "positioned" ? "absolute inset-0 h-full w-full object-contain" : "block h-auto w-full"}
             fetchPriority={prioritize ? "high" : "auto"}
-            height={unknownDimensions ? 1024 : photograph.height}
             loading={prioritize ? "eager" : "lazy"}
-            quality={74}
-            sizes={galleryImageSizes}
-            src={photograph.imageUrl}
             thumbnail
-            width={unknownDimensions ? 1024 : photograph.width}
           />
           {photograph.palette && photograph.palette.length > 0 ? (
             <div className="pointer-events-none invisible absolute top-2 right-2 z-10 hidden overflow-hidden opacity-0 shadow-[0_1px_6px_rgba(0,0,0,0.35)] transition-opacity duration-100 ease-out group-data-[thumbnail=loaded]:visible group-hover:opacity-100 motion-reduce:transition-none sm:flex [@media(scripting:none)]:visible" aria-hidden="true">
@@ -88,74 +103,30 @@ export function GalleryItem({
   );
 }
 
-function GalleryColumns({
-  className,
-  columnCount,
-  photographs,
-}: {
-  className: string;
-  columnCount: number;
-  photographs: PhotoGalleryItem[];
-}) {
-  return (
-    <div className={className}>
-      {distributeGalleryItems(photographs, columnCount).map(
-        (column, columnIndex) => (
-          <div className="flex flex-col gap-4" key={columnIndex}>
-            {column.map(({ index, item: photograph }) => (
-              <GalleryItem
-                index={index}
-                key={photograph.filename}
-                layout="grid"
-                photograph={photograph}
-              />
-            ))}
-          </div>
-        ),
-      )}
-    </div>
-  );
-}
+const ColourResult = memo(GalleryItem);
 
 export function PhotoGallery({
   ariaLabel,
-  layout = "masonry",
+  columns,
   photographs,
 }: {
   ariaLabel: string;
-  layout?: "grid" | "masonry";
+  columns: 2 | 3;
   photographs: PhotoGalleryItem[];
 }) {
   return (
     <section
-      className={`animate-gallery-fade-in motion-reduce:animate-none ${
-        layout === "masonry" ? "columns-2 gap-4 md:columns-3" : ""
-      }`}
+      data-colour-results=""
+      className={`grid gap-4 animate-gallery-fade-in motion-reduce:animate-none ${columns === 3 ? "grid-cols-3" : "grid-cols-2"}`}
       aria-label={ariaLabel}
     >
-      {layout === "grid"
-        ? (
-            <>
-              <GalleryColumns
-                className="grid grid-cols-2 gap-4 md:hidden"
-                columnCount={2}
-                photographs={photographs}
-              />
-              <GalleryColumns
-                className="hidden grid-cols-3 gap-4 md:grid"
-                columnCount={3}
-                photographs={photographs}
-              />
-            </>
-          )
-        : photographs.map((photograph, index) => (
-            <GalleryItem
-              index={index}
-              key={photograph.filename}
-              layout={layout}
-              photograph={photograph}
-            />
+      {distributeGalleryItems(photographs, columns).map((column, columnIndex) => (
+        <div className="flex flex-col gap-4" key={columnIndex}>
+          {column.map(({ index, item }) => (
+            <ColourResult key={item.filename} index={index} layout="grid" photograph={item} />
           ))}
+        </div>
+      ))}
     </section>
   );
 }
