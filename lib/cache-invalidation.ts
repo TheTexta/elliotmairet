@@ -1,6 +1,6 @@
 import { revalidatePath, revalidateTag } from "next/cache";
 
-import { cacheTags, paletteCacheTags, photographCacheTags } from "./cache-tags";
+import { paletteCacheTags, photographCacheTags } from "./cache-tags";
 
 function expireTags(tags: readonly string[]) {
   for (const tag of tags) {
@@ -23,6 +23,5 @@ export function invalidatePhotographsAndPalettes() {
 }
 
 export function invalidateSiteContent() {
-  expireTags([cacheTags.siteContent]);
   revalidatePath("/sitemap.xml");
 }

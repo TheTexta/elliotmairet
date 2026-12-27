@@ -1,5 +1,11 @@
 import type { PhotographPaletteColour } from "./types";
 
+export const maxPaletteColours = 5;
+
+export function isPaletteHex(value: unknown): value is string {
+  return typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value);
+}
+
 export type PaletteColour = Pick<
   PhotographPaletteColour,
   "hex" | "lightness" | "axisA" | "axisB" | "featureSpace"

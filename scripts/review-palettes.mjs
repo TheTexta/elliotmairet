@@ -3,7 +3,7 @@ import { dirname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { extractImagePalette } from "../lib/palette/analyse-buffer.ts";
-import { rgbToHex } from "../lib/palette/k-means.js";
+import { rgbToHex } from "../lib/palette/rgb.js";
 import { MMCQ_VIBRANT_ALGORITHM } from "../lib/palette/mmcq-vibrant.js";
 
 /** Only public, bounded derivatives; never download archive originals. */

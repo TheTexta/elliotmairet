@@ -52,10 +52,11 @@ export function PhotographTextReview({ available, automaticAlt = false }: { avai
   const [batch, dispatchBatch] = useReducer(textBatchReducer, emptyTextBatch);
   const applying = useRef(false);
   const working = useRef(false);
-  const [applyingBatch, setApplyingBatch] = useState(false);
+  const [operation, setOperation] = useState<"read" | "write" | "apply">("read");
   const { preview, results } = batch;
-  const started = batch.phase === "applying" || batch.phase === "interrupted" || batch.phase === "complete";
+  const locked = textBatchLocked(batch);
   const done = batch.phase === "complete";
+  const started = locked || done;
   const [recoveryToken, setRecoveryToken] = useState("");
   const [dirtyIds, setDirtyIds] = useState<string[]>([]);
   const [message, setMessage] = useState("");
@@ -63,28 +64,43 @@ export function PhotographTextReview({ available, automaticAlt = false }: { avai
   const [error, setError] = useState("");
   const [pending, startTransition] = useTransition();
   const feedback = [error, message].filter(Boolean).join(" ");
-  const locked = textBatchLocked(batch);
   const altReadOnly = automaticAlt !== false;
-  useUnsavedChanges(locked || pending);
+  const applyingBatch = pending && operation === "apply";
+  const writing = pending && operation !== "read";
+  useUnsavedChanges(locked || writing, writing);
   const markDirty = useCallback((id: string, dirty: boolean) => {
     if (dirty) setMessage("");
-    setDirtyIds(current => dirty ? current.includes(id) ? current : [...current, id] : current.filter(value => value !== id));
+    setDirtyIds(current => {
+      if (!dirty) return current.filter(value => value !== id);
+      return current.includes(id) ? current : [...current, id];
+    });
   }, []);
 
   function invalidate() {
     dispatchBatch({ type: "release" });
   }
 
-  function task(work: () => Promise<void>, batchOperation = false) {
+  function rememberApproval(token: string) {
+    setRecoveryToken(token);
+    try { sessionStorage.setItem("elliot:photograph-text:approval", token); } catch { /* Also shown for manual recovery. */ }
+  }
+
+  function chooseRun(id: string) {
+    setRunId(id);
+    setSelection([]);
+    invalidate();
+  }
+
+  function task(work: () => Promise<void>, kind: typeof operation = "read") {
     if (working.current) return;
     working.current = true;
-    setApplyingBatch(batchOperation);
+    setOperation(kind);
     setPendingMessage(feedback || "Ready to review.");
     setError(""); setMessage("");
     startTransition(async () => {
       try { await work(); }
       catch (reason) { setError(reason instanceof Error ? reason.message : "The operation could not be completed. Try again."); }
-      finally { working.current = false; setApplyingBatch(false); }
+      finally { working.current = false; }
     });
   }
 
@@ -132,7 +148,7 @@ export function PhotographTextReview({ available, automaticAlt = false }: { avai
       imported += result.imported ?? 0;
       setMessage(`Imported ${Math.min(index + 20, records.length)} of ${records.length} records…`);
     }
-    setRunId(envelope.runId);
+    chooseRun(envelope.runId);
     setMessage(`Import complete: ${imported} drafts. Nothing was applied. Load the run to review.`);
   }
 
@@ -151,9 +167,10 @@ export function PhotographTextReview({ available, automaticAlt = false }: { avai
       }
     }}>
       <summary className="min-h-11 cursor-pointer px-4 py-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-black">Suggested text</summary>
-      <div className="min-w-0 space-y-6 border-t border-border p-3 text-sm sm:p-4">
+      <fieldset disabled={!available} className="min-w-0 space-y-6 border-t border-border p-3 text-sm sm:p-4">
         <p className="max-w-prose">Review suggestions that have not been applied. Drafts and review notes are private. Importing or editing them does not change the public site or make a new AI request.</p>
-        {!available ? <p role="status">The photograph text migration is required before draft review, import or caption editing is available.</p> : <>
+        {!available ? <p role="status">Draft review is unavailable. Check the photograph text migration and refresh the status.</p> : null}
+        {available || opened ? <>
           <details className="min-w-0 border-b border-border pb-3">
           <summary className="min-h-11 cursor-pointer py-3 text-xs">Import or choose a catalogue run (advanced)</summary>
           <fieldset disabled={pending || locked} className="flex min-w-0 flex-wrap items-end gap-3">
@@ -166,18 +183,23 @@ export function PhotographTextReview({ available, automaticAlt = false }: { avai
             <FormField label="Import draft JSON · maximum 5 MB">
               <Input type="file" accept="application/json,.json" onChange={event => {
                 const file = event.target.files?.[0]; event.target.value = "";
-                if (file) task(() => importFile(file));
+                if (file) task(() => importFile(file), "write");
               }} />
             </FormField>
           </fieldset>
           <fieldset disabled={pending || locked} className="flex min-w-0 flex-wrap items-end gap-3">
             <legend className="mb-3 text-xs uppercase">Find drafts</legend>
             <FormField className="min-w-0 flex-1 basis-56" label="Run ID · blank lists all runs">
-              <AdminInput value={runId} onChange={event => { setRunId(event.target.value); setSelection([]); invalidate(); }} placeholder="Run UUID" />
+              <AdminInput value={runId} onChange={event => chooseRun(event.target.value)} placeholder="Run UUID" />
             </FormField>
-            {drafts.length ? <FormField className="min-w-0 max-w-full flex-1 basis-56" label="Choose a loaded run"><NativeSelect value={drafts.some(draft => draft.runId === runId) ? runId : ""} onChange={event => {
-              setRunId(event.target.value); setSelection([]); invalidate();
-            }}><option value="">Select a run</option>{[...new Set(drafts.map(draft => draft.runId))].map(id => <option key={id} value={id}>{id}</option>)}</NativeSelect></FormField> : null}
+            {drafts.length ? (
+              <FormField className="min-w-0 max-w-full flex-1 basis-56" label="Choose a loaded run">
+                <NativeSelect value={drafts.some(draft => draft.runId === runId) ? runId : ""} onChange={event => chooseRun(event.target.value)}>
+                  <option value="">Select a run</option>
+                  {[...new Set(drafts.map(draft => draft.runId))].map(id => <option key={id} value={id}>{id}</option>)}
+                </NativeSelect>
+              </FormField>
+            ) : null}
             <Button variant="outline" type="button" onClick={() => loadPage(0)}>Load suggestions</Button>
           </fieldset>
           </details>
@@ -215,9 +237,8 @@ export function PhotographTextReview({ available, automaticAlt = false }: { avai
                const result = await previewPhotographTextBatchAction(runId.trim(), fields.filter(field => !altReadOnly || field !== "alt_text"), selection.length ? selection : undefined);
               if (result.error || !result.preview) throw new Error(result.error ?? "No preview was returned.");
               dispatchBatch({ type: "preview", preview: result.preview });
-              setRecoveryToken(result.preview.token);
-              try { sessionStorage.setItem("elliot:photograph-text:approval", result.preview.token); } catch { /* Token is also displayed for manual recovery. */ }
-            })}>Preview exact changes</Button>
+              rememberApproval(result.preview.token);
+            }, "write")}>Preview exact changes</Button>
             <Button type="button" variant="outline" className="ml-2" disabled={!selection.length} onClick={() => { setSelection([]); invalidate(); }}>Clear selection</Button>
           </fieldset>
           <fieldset disabled={pending} className="flex min-w-0 flex-wrap items-end gap-3 border-t border-border pt-4">
@@ -229,6 +250,8 @@ export function PhotographTextReview({ available, automaticAlt = false }: { avai
               const result = await getPhotographTextBatchAction(recoveryToken.trim());
               const recovered = recoverTextBatch(batch, recoveryToken.trim(), result, dispatchBatch);
               setRunId(recovered.runId);
+              setSelection([]);
+              rememberApproval(recovered.token);
               setFields([...new Set(recovered.rows.flatMap(previewTextFields))]);
               setMessage("Approval and recorded results recovered. Expired approvals need a fresh preview to apply; rollback remains available.");
             })}>Recover approval and results</Button>
@@ -256,7 +279,7 @@ export function PhotographTextReview({ available, automaticAlt = false }: { avai
                 // Open the dialog outside the async transition: waiting for a
                 // decision inside that transition can defer the dialog itself.
                 if (!started && !await confirm({ title: "Apply approved text changes?", description: `Apply this exact preview for run ${preview.runId}? Only eligible fields will change; manual fields and conflicts are excluded.`, confirmLabel: "Apply eligible fields" })) return;
-                task(apply, true);
+                task(apply, "apply");
               }}><ActionLabel labels={["Confirm and apply eligible fields", "Applying…", "Resume approved batch"]} active={applyingBatch ? 1 : started ? 2 : 0} /></Button>
               <Button variant="outline" type="button" disabled={pending || !started} onClick={async () => {
                 if (!await confirm({ title: "Roll back this batch?", description: "Only unchanged applied fields are restored. Newer manual edits remain protected.", confirmLabel: "Roll back unchanged fields", destructive: true })) return;
@@ -264,15 +287,15 @@ export function PhotographTextReview({ available, automaticAlt = false }: { avai
                   const result = await rollbackPhotographTextBatchAction(preview.token);
                   rollbackTextBatch(preview.token, result, dispatchBatch);
                   setMessage(result.message ?? "Rollback completed. Review restored and skipped fields below.");
-                });
+                }, "write");
               }}>Roll back unchanged applied fields</Button>
             </div>
             <p className="text-xs" role="status">{results.length} recorded results{locked && !pending ? ". Batch interrupted: resume using the retained approval above." : ""}</p>
             <ul className="space-y-1 text-xs">{results.map(row => <li key={row.draftId} className="wrap-anywhere">{row.filename}: {row.status} · {row.fields.map(field => fieldLabels[field]).join(", ") || "no fields changed"}</li>)}</ul>
           </section> : null}
           </details>
-        </>}
-      </div>
+        </> : null}
+      </fieldset>
     </details>
   );
 }
@@ -291,7 +314,7 @@ function DraftEditor({ draft, selected, onSelect, onDirty, onEdit, onSaved, auto
   const [error, setError] = useState("");
   const acting = useRef(false);
   const dirty = JSON.stringify({ fields, resolved }) !== JSON.stringify(saved);
-  useUnsavedChanges(dirty || pending);
+  useUnsavedChanges(dirty || pending, pending);
   useEffect(() => { onDirty(draft.id, dirty || pending); return () => onDirty(draft.id, false); }, [draft.id, dirty, pending, onDirty]);
 
   function task(work: () => Promise<void>, saving = false) {

@@ -64,7 +64,6 @@ export async function getAutomaticTextStatusAction(): Promise<{ status?: Automat
 }
 
 export async function refreshAutomaticTextStatusAction(): Promise<{ status?: AutomaticTextSummary; error?: string }> {
-  // getAutomaticTextStatusAction authenticates before returning any result.
   const result = await getAutomaticTextStatusAction();
   if (result.status) {
     // Explicit recovery for completion committed just before a lost response or

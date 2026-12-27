@@ -13,6 +13,7 @@ import ts from "typescript";
 import { chromium } from "playwright";
 import { testCmsAdoption } from "./test-cms-adoption.mjs";
 import { testCmsSaveContracts } from "./test-cms-save-contracts.mjs";
+import { testCmsSharedMedia } from "./test-cms-shared-media.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const require = createRequire(import.meta.url);
@@ -52,10 +53,14 @@ module.exports = new Proxy({}, { get: (_, name) => name === "__esModule" ? false
   return <svg {...props} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M5 12l4 4L19 6" /></svg>;
 } });
 `);
-// Import only the real Radix primitives used here, not the whole barrel.
 addMock("radix-ui", `exports.Slot = require("@radix-ui/react-slot"); exports.Label = require("@radix-ui/react-label"); exports.AlertDialog = require("@radix-ui/react-alert-dialog"); exports.Separator = require("@radix-ui/react-separator");`);
 addMock("@/lib/photographs/storage", `exports.photographUrl = () => window.fixtureImage;`);
 addMock("@/lib/photographs/upload-date", `exports.detectUploadDate = async () => ({ value: "2026-12-01", source: "metadata" });`);
+addMock("@/lib/supabase/admin", `exports.requireAdmin = async () => ({});`);
+addMock("@/lib/site-content/queries", `
+window.fixtureContentUnavailable = new URLSearchParams(location.search).has("offline");
+exports.readSiteContent = async () => window.fixtureContentUnavailable ? null : window.fixtureSiteContent ?? {seoTitle:"Fixture site title",footerText:"Fixture public footer."};
+`);
 addMock(join(admin, "actions.ts"), `
 exports.loginAction = async (previous,data) => {
   if(window.fixtureHoldLogin) {
@@ -73,6 +78,7 @@ exports.updateSiteContentAction = async (previous,data) => {
 exports.retryStorageCleanupAction = async () => {
   window.fixtureWrites.push({kind:"cleanup"});
   if(!window.fixtureDrain) await new Promise(resolve=>window.fixtureGates.push(resolve));
+  if(window.fixtureRejectCleanup) throw new TypeError("Synthetic transport failure");
   return {error:"Fixture cleanup denied. Review file maintenance."};
 };
 `);
@@ -89,7 +95,10 @@ exports.savePhotographTextAction = async (id, previous, data) => {
   window.fixtureResolved++;
   return window.fixtureSaveSuccess ? { message: "Fixture text saved.", revision: Number(data.get("textRevision")) + 1 } : { error: "Fixture save failed. Your edits remain." };
 };
-exports.listPhotographTextDraftsAction = async () => ({drafts:[window.fixtureDraftRecord],total:1});
+exports.listPhotographTextDraftsAction = async () => {
+  if(window.fixtureHoldDrafts) await new Promise(resolve=>window.fixtureGates.push(resolve));
+  return {drafts:[window.fixtureDraftRecord],total:1};
+};
 exports.getPhotographTextBatchAction=async token=>({preview:{
   token,runId:"fixture-run",expiresAt:"2099-01-01",rows:[{draftId:"draft-1",filename:"Fixture mountain photograph.jpg",status:"ready",eligibleFields:["title"],protectedFields:[],before:{title:"Before",description:null,alt_text:null},after:{title:"After",description:null,alt_text:null}}]
 },results:[],done:false});
@@ -208,8 +217,9 @@ const { PhotographEditForm } = require(${JSON.stringify(join(admin, "photos/phot
 const { UploadForm } = require(${JSON.stringify(join(admin, "photos/upload-form.tsx"))});
 const { LoginForm } = require(${JSON.stringify(join(admin, "login/login-form.tsx"))});
 const { MediaLibrary } = require(${JSON.stringify(join(admin, "media/media-library.tsx"))});
+const { SharedMediaLibrary } = require(${JSON.stringify(join(admin, "media/shared-media-library.tsx"))});
 const { PhotographTextReview } = require(${JSON.stringify(join(admin, "photos/text-review.tsx"))});
-const { ContentForm } = require(${JSON.stringify(join(admin, "content/content-form.tsx"))});
+const AdminContentPage = require(${JSON.stringify(join(admin, "(workspace)/content/page.tsx"))}).default;
 const { PhotographProgress } = require(${JSON.stringify(join(admin, "photos/photograph-progress.tsx"))});
 const { CleanupRetryButton } = require(${JSON.stringify(join(admin, "photos/cleanup-retry-button.tsx"))});
 const AutomaticTextStatus = require(${JSON.stringify(join(admin, "photos/automatic-text-status.tsx"))}).default;
@@ -253,6 +263,10 @@ function App() {
   const path = usePathname();
   const [fixtureRender,setFixtureRender] = React.useState(0);
   window.fixtureRerender = () => setFixtureRender(value => value + 1);
+  const [contentPage,setContentPage] = React.useState(null);
+  React.useEffect(() => {
+    if (path.endsWith("/content")) AdminContentPage().then(setContentPage);
+  }, [path,fixtureRender]);
   const [currentPhoto, setPhoto] = React.useState(photo);
   const [inventoryComplete, setInventoryComplete] = React.useState(false);
   window.fixtureUpdatePhoto = update => setPhoto(current => ({ ...current, ...update }));
@@ -260,15 +274,17 @@ function App() {
   // Synthetic fixture opt-in only. The real app reads a server-only environment switch.
   const deleteEnabled = new URLSearchParams(location.search).get("deleteEnabled") === "1";
   if (path.includes("login")) return <AdminConfirmBoundary><AdminHeader anonymous><main className="admin-page"><AdminPageHeading title="Sign in" /><div className="mx-auto max-w-sm"><LoginForm /></div></main></AdminHeader></AdminConfirmBoundary>;
+  if (path.endsWith("/content")) return <AdminConfirmBoundary><AdminWorkspace><div data-fixture-render={fixtureRender}>{contentPage}</div></AdminWorkspace></AdminConfirmBoundary>;
   return <AdminConfirmBoundary><AdminWorkspace><main className="admin-page" data-fixture-render={fixtureRender}>
-    {path.endsWith("/media") ? <><AdminPageHeading tabTitle title="Media" /><MediaLibrary {...(deleteEnabled ? { deletionEnabled: true } : {})} inventory={location.search.includes("partial") && !inventoryComplete ? { items: media.map(item => ({ ...item, status: item.status === "unused" ? "unknown" : item.status, fingerprint: null })), issues: ["Fixture incomplete registry; removal disabled."] } : { items: media, issues: [] }} /></>
-      : path.endsWith("/content") ? <><AdminPageHeading tabTitle title="Site content" /><ContentForm initialContent={{seoTitle:"Fixture site title",footerText:"Fixture public footer."}} /></>
+    {path.endsWith("/media") ? <><AdminPageHeading tabTitle title="Media" />{location.search.includes("sharedMedia=1") ? <SharedMediaLibrary /> : null}<MediaLibrary {...(deleteEnabled ? { deletionEnabled: true } : {})} inventory={location.search.includes("partial") && !inventoryComplete ? { items: media.map(item => ({ ...item, status: item.status === "unused" ? "unknown" : item.status, fingerprint: null })), issues: ["Fixture incomplete registry; removal disabled."] } : { items: media, issues: [] }} /></>
       : path.endsWith("/progress-fixture") ? <div className="space-y-8">
         <PhotographProgress photographId="fictional-0" initialStatus={window.fixtureSummary} />
         <section aria-label="Automatic text fixture"><AutomaticTextStatus initialStatus={window.fixtureSummary} /></section>
         <section aria-label="Cleanup fixture"><CleanupRetryButton storagePath="uploads/fixture-unused.jpg" /></section>
       </div>
-      : path.endsWith("/tools") ? <><AdminPageHeading tabTitle title="Photo tools" /><PhotographTextReview available automaticAlt={new URLSearchParams(location.search).get("automaticAlt") !== "off"} /></>
+      : path.endsWith("/tools") ? <><AdminPageHeading tabTitle title="Photo tools" />
+        <AutomaticTextStatus initialStatus={window.fixtureSummary} />
+        <PhotographTextReview available={!window.fixtureUnavailable} automaticAlt={new URLSearchParams(location.search).get("automaticAlt") !== "off"} /></>
       : path.endsWith("/upload") ? <><AdminPageHeading tabTitle title="Upload photograph" backHref="/admin/photos" /><UploadForm automaticAlt /></>
       : path.endsWith("/edit") ? <><AdminPageHeading title="Edit photograph" /><div className="grid gap-8 lg:grid-cols-2"><img alt="Selected photograph" src={window.fixtureImage} className="w-full" /><PhotographEditForm photograph={currentPhoto} automaticAlt /></div></>
       : <PhotographArchive photographs={photos} automaticAlt />}
@@ -297,7 +313,9 @@ try {
       response.setHeader("Content-Type", "font/ttf"); response.end(readFileSync(join(root, "lib/shared-cms/fonts", path.slice(1))));
     } else if (path.startsWith("/admin")) {
       response.setHeader("Content-Type", "text/html");
-      response.setHeader("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src data: blob:; font-src 'self'; connect-src 'none'");
+      const sharedFixture = new URL(request.url, "http://fixture.invalid").searchParams.get("sharedMedia") === "1";
+      const mediaPolicy = sharedFixture ? "img-src 'self' data: blob:; connect-src 'self' https://storage.fixture.invalid; media-src 'self' blob:; worker-src blob:" : "img-src data: blob:; connect-src 'none'";
+      response.setHeader("Content-Security-Policy", `default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; ${mediaPolicy}`);
       response.end('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Offline Elliot CMS fixture</title><link rel="stylesheet" href="/fixture.css"><body style="margin:0"><div id="root"></div><script src="/fixture.js"></script></body></html>');
     } else { response.writeHead(404); response.end(); }
   });
@@ -386,6 +404,12 @@ try {
     if (screenshots) await page.screenshot({ path: join(screenshots, `editor-dark-${width}.png`), fullPage: true });
     await page.goto(`${origin}/admin/photos/upload`, { waitUntil: "networkidle" });
     await page.locator('input[type="file"]').setInputFiles({ name: "fixture.jpg", mimeType: "image/jpeg", buffer: Buffer.from("fictional bytes") });
+    await page.getByText("Add your own text (optional)").click();
+    await page.locator('input[name="title"]').fill("Text for the first file");
+    if (width === 320) await page.locator('input[type="file"]').setInputFiles([]);
+    await page.locator('input[type="file"]').setInputFiles({ name: "replacement.jpg", mimeType: "image/jpeg", buffer: Buffer.from("other bytes") });
+    assert.equal(await page.locator('input[name="title"]').inputValue(), "", "Replacement photos never inherit another upload's title");
+    await page.getByText("Add your own text (optional)").click();
     await page.waitForFunction(() => document.querySelector('input[name="capturedAt"]').value === "2026-12-01");
     await page.getByRole("button", { name: "Upload photograph", exact: true }).click();
     await page.locator(".cms-progress").waitFor();
@@ -499,6 +523,7 @@ try {
   if (screenshots) await page.screenshot({ path: join(screenshots, "archive-system-320-200.png"), fullPage: true });
   await testCmsAdoption({ page, origin, screenshots });
   await testCmsSaveContracts({ page, origin, screenshots });
+  await testCmsSharedMedia({ page, origin, screenshots });
   assert.deepEqual(errors, [], "No browser errors");
   assert.deepEqual(blocked, [], "No external or unexpected requests");
   console.log("CMS browser: all offline assertions passed; zero external requests.");
@@ -507,3 +532,4 @@ try {
   await browser?.close();
   if (server) await new Promise(resolve => server.close(resolve));
 }
+if (process.env.DEX_EVIDENCE_DIR) console.log("DEX_COMPLETE " + JSON.stringify({ id: "elliot.cms" }));

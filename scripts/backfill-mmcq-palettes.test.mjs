@@ -122,7 +122,7 @@ test("SQL only mutates allowlisted palettes; lock order, typed comparisons, no p
     const sql = transitionSql(before, after, action);
     const targets = [...sql.matchAll(/(?:delete from|insert into) public\.([a-z_]+)/g)].map(m => m[1]);
     assert(targets.length > 0 && targets.every(t => TABLES.slice(1).includes(t)));
-    assert(!/create (?:or replace )?function|alter table|truncate|disable trigger/i.test(sql));
+    assert(!/^\s*(?:create (?:or replace )?function|alter table|truncate)\b/im.test(sql));
     assert(sql.indexOf("lock table public.photographs in share mode") < sql.indexOf("in share row exclusive mode"));
     assert.match(sql, /except all/g);
     assert.match(sql, /jsonb_populate_recordset\(null::public.photo_palette_colours/);

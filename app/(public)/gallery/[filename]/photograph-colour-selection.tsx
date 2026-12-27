@@ -13,6 +13,7 @@ export function PhotographColourSelection({ children, currentFilename, palette }
   palette: string[];
 }) {
   const [selectedHex, setSelectedHex] = useState<string>();
+  if (selectedHex && !palette.includes(selectedHex)) setSelectedHex(undefined);
 
   return <section>
     <figure className="m-0 mt-[8vh] mb-[4vh]">
@@ -22,7 +23,6 @@ export function PhotographColourSelection({ children, currentFilename, palette }
         </FullPhotographImage>
       </div>
     </figure>
-    <div className="" />
     {palette.length > 0 ? <SimilarColourGallery
       currentFilename={currentFilename}
       palette={palette}

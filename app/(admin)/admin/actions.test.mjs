@@ -13,12 +13,16 @@ const source = ts.transpileModule(readFileSync(new URL("./actions.ts", import.me
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText;
 
-function harness({ ready = "r2", readinessError, jobs = [], statusError, statusThrows, denied, queueError, provider = "r2", deleteError, resolveError, references = { data: [] } } = {}) {
-  const calls = [], logs = [], refreshed = [];
+function harness({ ready = "r2", readinessError, jobs = [], statusError, statusThrows, denied, queueError, provider = "r2", deleteError, resolveError, expiryError, references = { data: [] } } = {}) {
+  const calls = [], logs = [], refreshed = [], scheduled = [];
   const mocks = {
+    "next/server": { after: callback => scheduled.push(callback) },
     "next/cache": { revalidatePath: path => refreshed.push(path) },
     "next/navigation": {},
-    "@/lib/cache-invalidation": { invalidatePhotographsAndPalettes: () => refreshed.push("catalogue") },
+    "@/lib/cache-invalidation": { invalidatePhotographsAndPalettes() {
+      if (expiryError) throw expiryError;
+      refreshed.push("catalogue");
+    } },
     "@/lib/photographs/config": { PHOTOGRAPH_BUCKET: "fixture-bucket" },
     "@/lib/r2/variant-keys": variants,
     "@/lib/r2/server": {
@@ -68,7 +72,7 @@ function harness({ ready = "r2", readinessError, jobs = [], statusError, statusT
       info: (...args) => logs.push(["info", ...args]),
     },
   });
-  return { ...exports, calls, logs, refreshed };
+  return { ...exports, calls, logs, refreshed, scheduled };
 }
 
 test("deletion validates the identifier and admin session before any mutation", async () => {
@@ -86,6 +90,18 @@ test("direct preview references and lookup failures keep both withdrawal and ret
     assert.match((await h.deletePhotographAction(id)).message, /pending/);
     assert.ok((await h.retryStorageCleanupAction(storagePath, {})).error);
     assert.ok(!h.calls.some(([name]) => ["delete-r2", "retry-r2", "resolve_storage_cleanup_job"].includes(name)));
+  }
+});
+
+test("expiry failure preserves a committed withdrawal and its cleanup status", async () => {
+  for (const ready of ["r2", null]) {
+    const h = harness({ ready, expiryError: Error("Cache unavailable") });
+    const result = await h.deletePhotographAction(id);
+    assert.match(result.message, /removed from the archive/);
+    assert.equal(result.message.includes("pending"), ready === null);
+    assert.deepEqual(h.refreshed, []);
+    assert.equal(h.scheduled.length, 1);
+    assert.throws(h.scheduled[0], /Cache unavailable/);
   }
 });
 
@@ -114,7 +130,9 @@ for (const [label, options, reason] of [
     assert.deepEqual(h.calls.map(([name]) => name), [
       "auth", "queue_photograph_deletion", "begin_storage_cleanup_job", "list_storage_cleanup_jobs",
     ]);
-    assert.deepEqual(h.refreshed, ["catalogue", "/admin/photos"]);
+    assert.deepEqual(h.refreshed, []);
+    h.scheduled[0]();
+    assert.deepEqual(h.refreshed, ["catalogue", "/admin/photos", "/admin/photos/[id]/edit"]);
     const expectedEvent = options.readinessError ? "admin_storage_cleanup_check_failed"
       : options.ready !== null ? "admin_storage_cleanup_provider_mismatch"
       : "admin_storage_cleanup_pending";

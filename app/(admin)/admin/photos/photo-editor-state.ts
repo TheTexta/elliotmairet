@@ -1,21 +1,16 @@
-import { emptyTextSources, type TextField, type TextSources } from "@/lib/photographs/text";
+import type { TextField, TextSources } from "@/lib/photographs/text";
 import type { Photograph } from "@/lib/photographs/types";
 
-export function photoEditorValues(photo: Photograph) {
-  return {
+export function createPhotoEditor(photo: Photograph) {
+  const values = {
     title: photo.title ?? "", description: photo.description ?? "", altText: photo.altText ?? "",
     capturedAt: photo.capturedAt ?? "", captionMode: photo.captionMode ?? "description",
     customCaption: photo.customCaption ?? "",
   };
-}
-
-export function createPhotoEditor(photo: Photograph) {
-  const values = photoEditorValues(photo);
-  const sources: TextSources = photo.textSources ?? {
-    ...emptyTextSources,
+  const sources: Partial<TextSources> = photo.textSources ?? (photo.textMetadataAvailable ? {} : {
     title: photo.title ? "manual" : "unset", description: photo.description ? "manual" : "unset",
     alt_text: photo.altText ? "manual" : "unset",
-  };
+  });
   return { values, saved: values, manualFields: [] as TextField[], revision: photo.textRevision,
     seenRevision: photo.textRevision, sources };
 }
@@ -27,10 +22,11 @@ export function photoEditorDirty(editor: PhotoEditor) {
 }
 
 export function refreshPhotoEditor(editor: PhotoEditor, photo: Photograph, pending: boolean): PhotoEditor {
-  if (pending || photo.textRevision <= editor.seenRevision) return editor;
+  if (pending || photo.textRevision <= editor.revision || photo.textRevision < editor.seenRevision) return editor;
   // A revision-based React key would discard dirty forms. Observe the incoming
   // revision, but retain their values and original optimistic-write revision.
-  return photoEditorDirty(editor) ? { ...editor, seenRevision: photo.textRevision } : createPhotoEditor(photo);
+  if (!photoEditorDirty(editor)) return createPhotoEditor(photo);
+  return photo.textRevision === editor.seenRevision ? editor : { ...editor, seenRevision: photo.textRevision };
 }
 
 export function discardPhotoEdits(editor: PhotoEditor, photo: Photograph): PhotoEditor {

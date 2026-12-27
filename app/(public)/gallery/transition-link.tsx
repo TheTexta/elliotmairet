@@ -8,11 +8,10 @@ import { beginPhotoExit, cancelPhotoExit, type PhotoSource } from "./photo-trans
 
 type TransitionLinkProps = Omit<
   ComponentProps<typeof Link>,
-  "onNavigate" | "scroll" | "transitionTypes"
+  "onNavigate" | "prefetch" | "scroll" | "transitionTypes"
 > & {
   resetScroll?: boolean;
   photo?: PhotoSource;
-  prefetchOnIntent?: boolean;
   transitionType: string;
 };
 
@@ -29,40 +28,17 @@ export function hasScrollReset(transitionType: string) {
 }
 
 export function TransitionLink({
-  onFocus,
-  onMouseEnter,
-  onTouchStart,
   photo,
-  prefetch,
-  prefetchOnIntent = false,
   resetScroll = false,
   transitionType,
   ...props
 }: TransitionLinkProps) {
   const router = useRouter();
 
-  function prefetchDestination() {
-    if (prefetchOnIntent && typeof props.href === "string") {
-      router.prefetch(props.href);
-    }
-  }
-
   return (
     <Link
       {...props}
-      prefetch={prefetchOnIntent ? false : prefetch}
-      onFocus={(event) => {
-        onFocus?.(event);
-        if (!event.defaultPrevented) prefetchDestination();
-      }}
-      onMouseEnter={(event) => {
-        onMouseEnter?.(event);
-        if (!event.defaultPrevented) prefetchDestination();
-      }}
-      onTouchStart={(event) => {
-        onTouchStart?.(event);
-        if (!event.defaultPrevented) prefetchDestination();
-      }}
+      prefetch={false}
       onNavigate={(event) => {
         if (transitionType === "photo-to-gallery") cancelPhotoExit();
         const href = props.href;
@@ -73,7 +49,6 @@ export function TransitionLink({
           });
           if (started) {
             event.preventDefault();
-            prefetchDestination();
             return;
           }
         }

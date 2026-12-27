@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 
 import {
   invalidatePhotographs,
@@ -195,6 +196,20 @@ export async function updatePhotographAction(id: string, formData: FormData) {
   invalidatePhotographs();
 }
 
+function refreshAfterWithdrawal(photographId: string) {
+  // Next flushes queued expirations after the action returns. A failed flush
+  // must not replace the success redirect for an already committed withdrawal.
+  try {
+    after(() => {
+      invalidatePhotographsAndPalettes();
+      revalidatePath("/admin/photos");
+      revalidatePath("/admin/photos/[id]/edit", "page");
+    });
+  } catch {
+    console.error("photograph_cache_expiry_failed", { photographId });
+  }
+}
+
 export async function deletePhotographAction(id: string): Promise<AdminActionState> {
   if (!uuidPattern.test(id)) {
     throw new Error("Invalid photograph identifier.");
@@ -257,8 +272,7 @@ export async function deletePhotographAction(id: string): Promise<AdminActionSta
       // Null is the RPC's normal deferred/protected result, not a failed delete.
       console.info("admin_storage_cleanup_pending", diagnostic);
     }
-    invalidatePhotographsAndPalettes();
-    revalidatePath("/admin/photos");
+    refreshAfterWithdrawal(id);
     const explanation = reason === "waiting_period"
       ? "The upload safety window has not elapsed."
       : "Readiness or the storage provider could not be verified.";
@@ -310,8 +324,7 @@ export async function deletePhotographAction(id: string): Promise<AdminActionSta
     }
   }
 
-  invalidatePhotographsAndPalettes();
-  revalidatePath("/admin/photos");
+  refreshAfterWithdrawal(id);
   return { message: cleanupError ? "Photograph removed from the archive. File removal is pending in Advanced tools." : "Photograph removed from the archive." };
 }
 

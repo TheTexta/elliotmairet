@@ -1,3 +1,4 @@
+import { isPaletteHex, maxPaletteColours } from "./colour.ts";
 import type { ColourSearchPhotograph } from "./find-colour-matches.ts";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -17,10 +18,10 @@ export function decodeColourPalettes(value: unknown): ColourSearchPhotograph[] {
     typeof photo.year === "string" &&
     typeof photo.imageUrl === "string" && photo.imageUrl.length > 0 &&
     (photo.alt === undefined || typeof photo.alt === "string") &&
-    Array.isArray(photo.palette) && photo.palette.length <= 5 &&
+    Array.isArray(photo.palette) && photo.palette.length <= maxPaletteColours &&
     photo.palette.every((colour: unknown) =>
       isRecord(colour) &&
-      typeof colour.hex === "string" && /^#[0-9a-f]{6}$/i.test(colour.hex) &&
+      isPaletteHex(colour.hex) &&
       isFiniteNumber(colour.lightness) &&
       isFiniteNumber(colour.axisA) &&
       isFiniteNumber(colour.axisB) &&
@@ -33,40 +34,37 @@ export function decodeColourPalettes(value: unknown): ColourSearchPhotograph[] {
   return value as ColourSearchPhotograph[];
 }
 
-type PaletteRequest = Promise<ColourSearchPhotograph[]>;
-let pendingRequest: PaletteRequest | undefined;
-let cachedRequest: PaletteRequest | undefined;
+let validatedCatalogue: { etag: string; photographs: ColourSearchPhotograph[] } | undefined;
+let latestRequest = 0;
 
-// Consumer cancellation must never abort this shared browser request.
-// Refresh only the generation that failed for this consumer: another consumer's
-// pending or already-completed recovery is reusable, even on concurrent retries.
-export function loadColourPalettes(retryAfter?: PaletteRequest): PaletteRequest {
-  if (pendingRequest) return pendingRequest;
-  if (cachedRequest && cachedRequest !== retryAfter) return cachedRequest;
-
-  const request = fetch(
-    "/api/gallery/palettes",
-    retryAfter ? { cache: "no-cache" } : undefined,
-  ).then(async (response) => {
-    if (!response.ok) {
-      throw new Error(`Palette request failed with ${response.status}.`);
-    }
-
-    return decodeColourPalettes(await response.json());
+export async function loadColourPalettes({ forceBody, signal }: {
+  forceBody?: boolean;
+  signal?: AbortSignal;
+} = {}): Promise<ColourSearchPhotograph[]> {
+  const request = ++latestRequest;
+  const conditional = forceBody ? undefined : validatedCatalogue;
+  const response = await fetch("/api/gallery/palettes", {
+    cache: "no-store",
+    headers: conditional ? { "If-None-Match": conditional.etag } : undefined,
+    signal,
   });
+  signal?.throwIfAborted();
 
-  cachedRequest = undefined;
-  pendingRequest = request;
-  void request.then(
-    () => {
-      if (pendingRequest === request) {
-        cachedRequest = request;
-        pendingRequest = undefined;
-      }
-    },
-    () => {
-      if (pendingRequest === request) pendingRequest = undefined;
-    },
-  );
-  return request;
+  const etag = response.headers.get("ETag");
+  if (response.status === 304) {
+    if (conditional && etag === conditional.etag) return conditional.photographs;
+    throw new Error("Palette response did not validate the stored catalogue.");
+  }
+  if (!response.ok) {
+    throw new Error(`Palette request failed with ${response.status}.`);
+  }
+
+  const photographs = decodeColourPalettes(await response.json());
+  signal?.throwIfAborted();
+  if (request === latestRequest) {
+    validatedCatalogue = etag && /^"[\x21\x23-\x7e\x80-\xff]*"$/.test(etag)
+      ? { etag, photographs }
+      : undefined;
+  }
+  return photographs;
 }

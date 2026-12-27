@@ -1,10 +1,7 @@
 import readExif from "exif-reader";
 import sharp from "sharp";
 
-import {
-  rgbToHex,
-  rgbToLab,
-} from "../palette/k-means.js";
+import { rgbToHex, rgbToLab } from "../palette/rgb.js";
 import {
   MMCQ_VIBRANT_ALGORITHM,
   MMCQ_PASSES,
@@ -12,8 +9,6 @@ import {
 } from "../palette/mmcq-vibrant.js";
 import { MAXIMUM_INPUT_PIXELS } from "./config.ts";
 import { extractImagePalette } from "../palette/analyse-buffer.ts";
-
-const sampleLongestSide = MMCQ_SAMPLE_LONGEST_SIDE;
 
 function capturedDate(exifBuffer: Buffer | undefined) {
   if (!exifBuffer) {
@@ -90,23 +85,21 @@ export async function analyseImage(
       weight: Number(weight.toFixed(6)),
     }),
   );
-  const analyzedAt = new Date().toISOString();
-
-  return {
+  const metadata = {
     photograph_id: photographId,
     algorithm: MMCQ_VIBRANT_ALGORITHM,
     algorithm_iterations: MMCQ_PASSES,
-    sample_longest_side: sampleLongestSide,
+    sample_longest_side: MMCQ_SAMPLE_LONGEST_SIDE,
+    analyzed_at: new Date().toISOString(),
+  };
+
+  return {
+    ...metadata,
     palette_size: colours.length,
-    analyzed_at: analyzedAt,
     colours,
     oklab_features: {
-      photograph_id: photographId,
-      algorithm: MMCQ_VIBRANT_ALGORITHM,
-      algorithm_iterations: MMCQ_PASSES,
-      sample_longest_side: sampleLongestSide,
+      ...metadata,
       feature_count: oklabFeatures.length,
-      analyzed_at: analyzedAt,
       features: oklabFeatures,
     },
   };

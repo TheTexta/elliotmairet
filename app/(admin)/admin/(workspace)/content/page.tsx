@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 
-import { getSiteContent } from "@/lib/site-content/queries";
+import { readSiteContent } from "@/lib/site-content/queries";
 import { requireAdmin } from "@/lib/supabase/admin";
 
 import { ContentForm } from "../../content/content-form";
@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 
 export default async function AdminContentPage() {
   await requireAdmin();
-  const siteContent = await getSiteContent();
+  const siteContent = await readSiteContent();
 
   return (
     <main className="admin-page">

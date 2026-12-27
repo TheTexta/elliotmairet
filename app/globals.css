@@ -37,8 +37,8 @@ img[data-deferred-photograph]:not([src]) {
   content: "";
   opacity: 0;
   transition:
-    clip-path 120ms ease-out,
-    opacity 120ms ease-out;
+    clip-path 100ms ease-out,
+    opacity 100ms ease-out;
 }
 
 .animated-index-link:hover::after,
@@ -49,6 +49,20 @@ img[data-deferred-photograph]:not([src]) {
 
 .animated-index-link:focus-visible {
   outline: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .palette-swatch {
+    animation: swatch-reveal 300ms cubic-bezier(0.22, 1, 0.36, 1);
+    transition: scale 300ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  @keyframes swatch-reveal {
+    from {
+      transform: scale(0);
+      opacity: 0;
+    }
+  }
 }
 
 @theme {
@@ -115,6 +129,10 @@ html:active-view-transition-type(photo-to-gallery)::view-transition-new(root) {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .animated-index-link::after {
+    transition: none;
+  }
+
   ::view-transition-old(.photo-view-fade-out),
   html:active-view-transition-type(photo-to-gallery)::view-transition-new(root) {
     animation: none;

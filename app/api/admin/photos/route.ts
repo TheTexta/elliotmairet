@@ -47,7 +47,7 @@ export async function POST(request: Request) {
   if (!("photographId" in result)) return NextResponse.json(result);
 
   try { invalidatePhotographsAndPalettes(); }
-  catch (error) { return responseError(error instanceof Error ? error.message : "The photograph could not be published."); }
+  catch { console.error("photograph_cache_expiry_failed", { photographId: result.photographId }); }
   const { photographId } = result;
   // The insert trigger durably queued this photo in its publication transaction.
   // AI failures must never turn confirmed publication into an upload failure.

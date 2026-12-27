@@ -4,7 +4,106 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+async function testContentRecovery(page, origin) {
+  await page.goto(origin + "/admin/content?offline");
+  const alert = page.getByRole("main").getByRole("alert");
+  const form = page.getByRole("form", { name: "Edit site content" });
+  const title = form.getByRole("textbox", { name: "Site title" });
+  const footer = form.getByRole("textbox", { name: "Footer text" });
+  const refresh = offline => page.evaluate(unavailable => {
+    window.fixtureContentUnavailable = unavailable;
+    window.fixtureRerender();
+  }, offline);
+  await alert.filter({ hasText: /reload/i }).waitFor();
+  assert.equal(await form.count(), 0, "No editor for fallback content");
+  await refresh(false);
+  assert.equal(await title.inputValue(), "Fixture site title");
+  assert.equal(await footer.inputValue(), "Fixture public footer.");
+  await footer.fill("Unpublished footer");
+  await title.fill("Unpublished title");
+  await title.evaluate(node => node.setSelectionRange(1, 5));
+  const input = await title.elementHandle();
+  for (const offline of [true, false]) {
+    await refresh(offline);
+    await alert.waitFor({ state: offline ? "visible" : "detached" });
+    assert.ok(await input.evaluate(node => node === document.activeElement), "The same field retains focus");
+    assert.deepEqual(await input.evaluate(node => [node.selectionStart, node.selectionEnd]), [1, 5]);
+    assert.equal(await title.inputValue(), "Unpublished title");
+    assert.equal(await footer.inputValue(), "Unpublished footer");
+    assert.equal(await form.getByRole("status").innerText(), "Unsaved changes");
+  }
+  assert.deepEqual(await page.evaluate(() => window.fixtureWrites), []);
+  await page.evaluate(() => { window.fixtureDrain = true; window.fixtureSuccess = true; });
+  await form.getByRole("button", { name: "Save changes" }).click();
+  await form.getByText("Fixture site content saved.").waitFor();
+  assert.deepEqual(await page.evaluate(() => window.fixtureWrites), [{
+    kind: "content-save", payload: { seoTitle: "Unpublished title", footerText: "Unpublished footer" },
+  }]);
+
+  await refresh(true);
+  await alert.waitFor();
+  assert.ok(await input.evaluate(node => node.isConnected), "A clean refresh failure keeps the editor mounted");
+  await page.evaluate(() => {
+    window.fixtureSiteContent = { seoTitle: "Another title", footerText: "Another editor's footer" };
+  });
+  await refresh(false);
+  await alert.waitFor({ state: "detached" });
+  assert.equal(await footer.inputValue(), "Another editor's footer");
+  await title.fill("Title only");
+  await form.getByRole("button", { name: "Save changes" }).click();
+  await page.waitForFunction(() => window.fixtureWrites.length === 2);
+  assert.deepEqual(await page.evaluate(() => window.fixtureWrites.at(-1).payload),
+    { seoTitle: "Title only", footerText: "Another editor's footer" });
+}
+
+async function testAutomaticTextNavigation(page, origin) {
+  for (const kind of ["check-progress", "alt-setting", "paid-retry"]) {
+    await page.goto(origin + "/admin/photos/tools");
+    const section = page.getByRole("region", { name: "Automatic text", exact: true });
+    const content = page.getByRole("link", { name: "Content", exact: true });
+    await page.evaluate(() => { window.fixtureHoldDrafts = true; });
+    if (kind === "check-progress") {
+      await section.getByRole("button", { name: "Check progress" }).click();
+    } else {
+      await section.getByText("Text settings and history").click();
+      if (kind === "paid-retry") await section.getByText("Recent text updates (1)").click();
+      const name = kind === "paid-retry" ? /Retry generation for/ : "Enable automatic alt text";
+      await section.getByRole("button", { name }).click();
+      await page.getByRole("alertdialog").getByRole("button").last().click();
+    }
+    await page.waitForFunction(() => window.fixtureGates.length === 1);
+    await page.getByText("Suggested text", { exact: true }).click();
+    await page.waitForFunction(() => window.fixtureGates.length === 2);
+    await page.evaluate(() => window.fixtureGates.shift()());
+    await section.getByRole("alert").waitFor();
+    assert.equal(await section.getAttribute("aria-busy"), "true", "The draft list still holds the transition");
+    assert.deepEqual(await page.evaluate(() => window.fixtureWrites), [{ kind }]);
+
+    const prompts = [];
+    const accept = dialog => { prompts.push(dialog.type()); return dialog.accept(); };
+    page.on("dialog", accept);
+    await content.press("Enter");
+    page.off("dialog", accept);
+    if (kind === "check-progress") {
+      assert.deepEqual(prompts, ["confirm"], "A progress read can be abandoned");
+      assert.equal(new URL(page.url()).pathname, "/admin/content");
+    } else {
+      assert.deepEqual(prompts, [], "A write blocks navigation without offering to leave");
+      assert.equal(new URL(page.url()).pathname, "/admin/photos/tools");
+      await page.evaluate(() => window.fixtureGates.shift()());
+      await section.getByRole("button", { name: "Check progress", disabled: false }).waitFor();
+      await content.click();
+      assert.equal(new URL(page.url()).pathname, "/admin/content");
+    }
+  }
+}
+
 export async function testCmsSaveContracts({page,origin,screenshots}) {
+  for (const width of [320, 1440]) {
+    await page.setViewportSize({ width, height: 1000 });
+    await testContentRecovery(page, origin);
+    await testAutomaticTextNavigation(page, origin);
+  }
   const measurements=[];
   const box=locator=>locator.evaluate(node=>{const b=node.getBoundingClientRect();return {x:b.x,y:b.y+scrollY,width:b.width,height:b.height};});
   const stable=(idle,busy,keys=["x","y","width","height"])=>{
@@ -23,6 +122,11 @@ export async function testCmsSaveContracts({page,origin,screenshots}) {
     await page.getByRole("button",{name:"Account",exact:true}).click();
     await page.getByRole("combobox",{name:"Appearance",exact:true}).selectOption(value);
     await page.keyboard.press("Escape");
+    await page.waitForFunction(() => {
+      const header = document.querySelector(".cms-masthead");
+      const measured = header.parentElement.style.getPropertyValue("--cms-header-height");
+      return header.querySelector(".cms-account").hidden && Math.round(parseFloat(measured)) === header.offsetHeight;
+    });
   };
   const idleForm=kind=>page.waitForFunction(selector=>document.querySelector(selector)?.getAttribute("aria-busy")==="false",
     kind==="content"?'form[aria-label="Edit site content"]':"article form");
@@ -38,6 +142,15 @@ export async function testCmsSaveContracts({page,origin,screenshots}) {
     const form=kind==="content"?page.getByRole("form",{name:"Edit site content",exact:true}):page.locator("article form").first();
     const input=kind==="content"?form.getByRole("textbox",{name:"Site title",exact:true}):form.locator("textarea").first();
     await input.fill("Retain synthetic "+kind+" edit");
+    if(kind==="draft") {
+      await page.getByText("Save or discard draft edits before previewing a batch.").waitFor();
+      await page.evaluate(()=>{window.fixtureUnavailable=true;window.fixtureRerender();});
+      await page.getByText("Draft review is unavailable",{exact:false}).waitFor();
+      assert.equal(await input.isDisabled(),true);
+      await page.evaluate(()=>{window.fixtureUnavailable=false;window.fixtureRerender();});
+      await page.getByText("Draft review is unavailable",{exact:false}).waitFor({state:"detached"});
+      assert.equal(await input.inputValue(),"Retain synthetic draft edit");
+    }
     const save=form.getByRole("button",{name:kind==="content"?"Save changes":"Save private draft",exact:true});
     const neighbor=kind==="content"?form.locator("#footer-text-status"):form.getByRole("button",{name:"Discard edits",exact:true});
     const before=await box(save),neighborBefore=await box(neighbor),tag=kind+"-"+appearance+"-"+width;
@@ -59,8 +172,9 @@ export async function testCmsSaveContracts({page,origin,screenshots}) {
     await shot(tag+"-rejected",save.locator("xpath=.."));
     await page.evaluate(()=>{window.fixtureDrain=false;window.fixtureGates=[];});
     await save.click();await pending.waitFor();
+    const render=Number(await page.locator("[data-fixture-render]").getAttribute("data-fixture-render"));
     await page.evaluate(()=>window.fixtureRerender());
-    await page.waitForFunction(()=>document.querySelector("[data-fixture-render]")?.dataset.fixtureRender==="1");
+    await page.waitForFunction(next=>Number(document.querySelector("[data-fixture-render]")?.dataset.fixtureRender)===next,render+1);
     await form.evaluate(node=>{node.requestSubmit();node.requestSubmit();node.requestSubmit();});
     await release();await idleForm(kind);
     const calls=await page.evaluate(()=>window.fixtureWrites);
@@ -76,7 +190,7 @@ export async function testCmsSaveContracts({page,origin,screenshots}) {
     await save.click();await pending.waitFor();await release();await idleForm(kind);
     if(kind==="draft") {
       await page.locator("article").first().getByText("Review draft · version 2",{exact:false}).waitFor();
-      await page.locator("#text-review > div > [role='status']").getByText("Fixture private draft saved. Nothing published.",{exact:true}).waitFor();
+      await page.getByRole("status").getByText("Fixture private draft saved. Nothing published.",{exact:true}).waitFor();
       await shot(tag+"-success-summary",page.locator("article").first());
       await page.locator("article").first().getByText("Review draft · version 2",{exact:false}).click();
     } else await form.getByRole("status").getByText("Fixture site content saved.",{exact:true}).waitFor();
@@ -101,6 +215,8 @@ export async function testCmsSaveContracts({page,origin,screenshots}) {
       if(kind==="paid-retry"){await scope.getByText("Recent text updates (1)",{exact:true}).click();button=scope.getByRole("button",{name:"Retry generation for Fixture pending photograph.jpg",exact:true});pendingName="Retry generation for Fixture pending photograph.jpg";}
       else {button=scope.getByRole("button",{name:"Enable automatic alt text",exact:true});pendingName="Enable automatic alt text";}
     }
+    if(kind==="photo-remove")await scope.locator('input[name="title"]').fill("Unfinished edit");
+    if(kind==="cleanup"&&appearance==="dark")await page.evaluate(()=>{window.fixtureRejectCleanup=true;});
     const before=await box(button),tag=kind+"-"+appearance+"-"+width;
     await shot(tag+"-idle",button);
     if(["photo-progress","automatic-progress"].includes(kind))await button.evaluate(node=>{node.click();node.click();});
@@ -109,11 +225,22 @@ export async function testCmsSaveContracts({page,origin,screenshots}) {
     await page.waitForFunction(()=>window.fixtureWrites.length>0);
     await page.waitForFunction(node=>node.matches(":disabled"),await pending.elementHandle());
     const busy=await box(pending);stable(before,busy);
+    if(kind==="photo-remove"){
+      assert.equal(await scope.getByRole("button",{name:"Save changes",exact:true}).isDisabled(),true);
+      await scope.locator("form").evaluate(form=>form.requestSubmit());
+    }
+    if(kind==="media-remove"){
+      assert.ok(await page.locator("#media-search").isDisabled(),"Filtering cannot unmount a pending removal");
+      await page.locator('main a[href="/admin/photos"]').click();
+      assert.equal(new URL(page.url()).pathname,"/admin/media");
+    }
     assert.equal(await page.evaluate(()=>window.fixtureWrites.length),1,kind+" admits one request");
     if(["cleanup","photo-remove"].includes(kind))assert.equal(await pending.locator("svg").count(),1);
     await shot(tag+"-pending",pending);
     if(kind==="media-remove")await page.evaluate(()=>window.fixtureMediaRelease());else await release();
     await scope.getByRole("alert").waitFor();
+    if(kind==="cleanup"&&appearance==="dark")assert.match(await scope.getByRole("alert").innerText(),/could not be confirmed/);
+    if(kind==="photo-remove")assert.equal(await scope.locator('input[name="title"]').inputValue(),"Unfinished edit");
     if(["photo-progress","automatic-progress"].includes(kind)) {
       await page.evaluate(()=>{window.fixtureDrain=false;window.fixtureGates=[];});
       await scope.getByRole("button",{name:"Check progress",exact:true}).click();
@@ -131,16 +258,22 @@ export async function testCmsSaveContracts({page,origin,screenshots}) {
   await theme(appearance);
   await page.getByText("Suggested text",{exact:true}).click();
   await page.getByText("Bulk application and batch recovery (advanced)",{exact:true}).click();
+  const selected=page.locator("article input[type=checkbox]").first();
+  await selected.check();
   await page.getByPlaceholder("Approval UUID").fill("fixture-approval");
   await page.getByRole("button",{name:"Recover approval and results",exact:true}).click();
   const apply=page.getByRole("button",{name:"Confirm and apply eligible fields",exact:true});
   await apply.waitFor();const applyBefore=await box(apply);
+  assert.equal(await selected.isChecked(),false);
+  assert.equal(await page.evaluate(()=>sessionStorage.getItem("elliot:photograph-text:approval")),"fixture-approval");
   await shot("batch-apply-"+tag+"-idle",apply);
   await apply.click();
   await page.getByRole("alertdialog").getByRole("button",{name:"Apply eligible fields",exact:true}).click();
   const applying=page.getByRole("button",{name:"Applying…",exact:true});
   await applying.waitFor();const applyBusy=await box(applying);stable(applyBefore,applyBusy);
   await shot("batch-apply-"+tag+"-pending",applying);
+  await page.locator('a[href="/admin/photos"]').first().press("Enter");
+  assert.equal(new URL(page.url()).pathname,"/admin/photos/tools");
   await release();
   await page.getByRole("alert").filter({hasText:"Fixture batch interrupted"}).waitFor();
   const resume=page.getByRole("button",{name:"Resume approved batch",exact:true});
@@ -229,7 +362,7 @@ export async function testCmsActiveOperations({page,origin,screenshots}) {
     if(kind==="parent-error-save") {
       await page.getByText("Import or choose a catalogue run (advanced)",{exact:true}).click();
       await page.getByRole("button",{name:"Download catalogue snapshot",exact:true}).click();
-      const parent=page.locator("#text-review > div > [aria-live='polite']");
+      const parent=page.locator("#text-review [aria-live='polite']").first();
       await parent.getByText("Fixture export denied. No snapshot was downloaded.",{exact:true}).waitFor();
       const prior=await parent.innerText(),form=page.locator("article form").first();
       await form.locator("textarea").first().fill("Retained successful private edit");
@@ -247,7 +380,7 @@ export async function testCmsActiveOperations({page,origin,screenshots}) {
       await capture(tag+"-success",page.locator("#text-review"));
       await page.locator("article").first().getByText("Review draft · version 2",{exact:false}).click();
       await form.locator("textarea").first().fill("New unfinished private edit");
-      await page.waitForFunction(()=>!document.querySelector("#text-review > div > [aria-live='polite']").innerText.includes("Fixture private draft saved."));
+      await page.waitForFunction(()=>!document.querySelector("#text-review [aria-live='polite']").innerText.includes("Fixture private draft saved."));
       assert.equal(await parent.innerText(),prior,"New edits clear only the acknowledgement, not the unresolved task failure");
       measurements.push({kind,width,theme,prior,visible,requests});
       continue;
@@ -358,4 +491,5 @@ export async function testCmsSettlement({page,origin,screenshots}) {
   }
   if(screenshots)writeFileSync(join(screenshots,"settlement-measurements.json"),JSON.stringify(measurements,null,2)+"\n");
   console.log("Actual React held-transition settlement: both save guards stay closed after provider rejection and allow one settled retry.");
+  if (process.env.DEX_EVIDENCE_DIR) console.log("DEX_COMPLETE " + JSON.stringify({ id: "elliot.saves" }));
 }

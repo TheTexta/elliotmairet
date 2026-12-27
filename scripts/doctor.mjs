@@ -40,10 +40,12 @@ try {
   report(Boolean(sharp.versions.vips), `Sharp native runtime: libvips ${sharp.versions.vips}`);
 } catch { report(false, "Sharp native runtime could not load"); }
 try {
-  const executable = require("playwright").chromium.executablePath();
-  console.log(existsSync(executable)
-    ? "OK Playwright Chromium executable is installed"
-    : "WARN Chromium is missing; test:e2e needs `npx --no-install playwright install chromium`");
+  const { chromium, webkit } = require("playwright");
+  for (const browser of [chromium, webkit]) {
+    console.log(existsSync(browser.executablePath())
+      ? `OK Playwright ${browser.name()} executable is installed`
+      : `WARN ${browser.name()} is missing; test:e2e needs \`npx --no-install playwright install chromium webkit\``);
+  }
 } catch { report(false, "Playwright could not load"); }
 console.log("No environment files loaded, network requests, writes or service-health checks performed.");
 process.exitCode = failed ? 1 : 0;

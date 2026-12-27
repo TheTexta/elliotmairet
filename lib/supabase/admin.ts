@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { cache } from "react";
 
 import { createClient } from "./server";
 import { projectAccess } from "@/lib/shared-cms/access";
@@ -31,7 +32,7 @@ export async function getAdminSession() {
   return allowed ? { supabase, user } : null;
 }
 
-export async function requireAdmin() {
+export const requireAdmin = cache(async () => {
   const session = await getAdminSession();
 
   if (!session) {
@@ -39,4 +40,4 @@ export async function requireAdmin() {
   }
 
   return session;
-}
+});
