@@ -13,7 +13,7 @@ export function IndexNavigation() {
 
   return (
     <nav
-      className="fixed top-[var(--gallery-gap)] left-[var(--gallery-gap)] z-20 -m-0.5 flex items-start justify-between gap-1 bg-white p-0.5 text-sm [view-transition-name:gallery-header] sm:right-auto sm:flex-col sm:justify-start"
+      className="fixed top-[var(--gallery-gap)] left-[var(--gallery-gap)] z-20 -m-0.5 flex items-start justify-between gap-1 p-0.5 text-sm [view-transition-name:gallery-header] sm:right-auto sm:flex-col sm:justify-start"
       aria-label="Index navigation"
     >
       {/* Keep the label aligned without trimming the underline's containing box. */}
