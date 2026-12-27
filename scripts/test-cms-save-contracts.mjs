@@ -38,6 +38,10 @@ export async function testCmsSaveContracts({page,origin,screenshots}) {
     const form=kind==="content"?page.getByRole("form",{name:"Edit site content",exact:true}):page.locator("article form").first();
     const input=kind==="content"?form.getByRole("textbox",{name:"Site title",exact:true}):form.locator("textarea").first();
     await input.fill("Retain synthetic "+kind+" edit");
+    if(kind==="draft") {
+      // The parent notice wraps on narrow screens after the editor reports the edit.
+      await page.getByText("Save or discard draft edits before previewing a batch.",{exact:false}).waitFor();
+    }
     const save=form.getByRole("button",{name:kind==="content"?"Save changes":"Save private draft",exact:true});
     const neighbor=kind==="content"?form.locator("#footer-text-status"):form.getByRole("button",{name:"Discard edits",exact:true});
     const before=await box(save),neighborBefore=await box(neighbor),tag=kind+"-"+appearance+"-"+width;
@@ -358,4 +362,5 @@ export async function testCmsSettlement({page,origin,screenshots}) {
   }
   if(screenshots)writeFileSync(join(screenshots,"settlement-measurements.json"),JSON.stringify(measurements,null,2)+"\n");
   console.log("Actual React held-transition settlement: both save guards stay closed after provider rejection and allow one settled retry.");
+  if (process.env.DEX_EVIDENCE_DIR) console.log("DEX_COMPLETE " + JSON.stringify({ id: "elliot.saves" }));
 }

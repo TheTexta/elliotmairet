@@ -512,3 +512,4 @@ try {
   await browser?.close();
   if (server) await new Promise(resolve => server.close(resolve));
 }
+if (process.env.DEX_EVIDENCE_DIR) console.log("DEX_COMPLETE " + JSON.stringify({ id: "elliot.cms" }));
